@@ -90,6 +90,7 @@ static void globe_pet(uint32_t steps)                        /* GLOBE open, K8 t
     press(10);
 }
 
+#ifndef M1_VIDEO_NO_MAIN
 int main(int argc, char **argv)
 {
     vroot = argc > 1 ? argv[1] : "build/video";
@@ -189,3 +190,4 @@ int main(int argc, char **argv)
     printf("m1_video: %u scenes in %s\n", vscene, vroot);
     return 0;
 }
+#endif
