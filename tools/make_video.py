@@ -105,6 +105,9 @@ def main():
     a = sys.argv[1:]
     src, out = Path(a[0]), Path(a[1])
     still = int(a[a.index("--still") + 1]) if "--still" in a else None
+    if "--en" in a:                                            # (English: the keyboard drawing in English)
+        global MAP
+        MAP = MAP.with_name("controls-en.png")
     bg = background()
     scenes = sorted(src.glob("*.rgb"))
     parts = []
