@@ -140,6 +140,7 @@
 #include "m1_ui.c"              /* Modular Compagnon on the SMK-37: the controls */
 #else
 #include "m1_ui_fm1.c"          /* .. on the FM-1: its controls, Modular One's pages */
+#include "m1_book.c"            /* .. its songs and sketches in flash (the tape: m1_tape.c, in seq.c) */
 #endif
 #include "m1_draw.c"            /* .. and the screen: the cat */
 #endif

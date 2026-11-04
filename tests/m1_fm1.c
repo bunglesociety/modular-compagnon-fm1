@@ -106,6 +106,47 @@ static int up_load(uint32_t k)
 }
 static int up_put(uint32_t k, const void *r) { if (!r) host_up[k % 32u].used = 0; host_flash_writes++; return 0; }
 #include "../firmware/src/m1_ui_fm1.c"
+/* the flash of the songs and sketches (0xA0000 .. 0xDBFFF), in RAM; the editor's helpers the Carnet commands use */
+#define HOST_FL0 0xA0000u
+static uint8_t host_fl[0xDC000u - HOST_FL0];
+static uint8_t flash_ok = 1;
+static const uint8_t *host_xip(uint32_t off) { return host_fl + (off - HOST_FL0); }
+#undef fm1_xip_ptr
+#define fm1_xip_ptr(off) host_xip(off)
+static int fl_erase4k(uint32_t off, uint32_t *took) { memset(host_fl + (off - HOST_FL0), 0xFF, 0x1000u); *took = 1; return 0; }
+static int fl_write(uint32_t off, const void *p, uint32_t n)
+{
+    uint32_t i;
+    for (i = 0; i < n; i++) host_fl[off - HOST_FL0 + i] &= ((const uint8_t *)p)[i];   /* (NOR: bits only go to 0) */
+    return 0;
+}
+static void fl_inval(uint32_t off, uint32_t n) { (void)off; (void)n; }
+static uint32_t st_crc32(const void *p, uint32_t n)
+{
+    uint32_t c = 0xFFFFFFFFu, i, k;
+    for (i = 0; i < n; i++) { c ^= ((const uint8_t *)p)[i]; for (k = 0; k < 8u; k++) c = c >> 1 ^ (0xEDB88320u & -(c & 1u)); }
+    return ~c;
+}
+static void audio_silence(void) {}
+static void fm1_wdt_feed(void) { events_block(CTL); }                       /* (the audio runs while the main loop waits) */
+static uint8_t host_ed[8192];
+static uint32_t host_edn;
+static void ed_b(uint32_t v) { if (host_edn < sizeof host_ed) host_ed[host_edn++] = (uint8_t)(v & 127u); }
+static void ed_str(const char *s, uint32_t max) { uint32_t i; for (i = 0; i < max && s[i]; i++) ed_b((uint8_t)s[i]); ed_b(0); }
+static uint8_t ed_smp_buf[512];
+static uint32_t ed_unpack7(const uint8_t *a, uint32_t na, uint8_t *out, uint32_t max)
+{
+    uint32_t n = 0;
+    while (na && n < max) {
+        uint32_t m = *a++, j, k;
+        na--;
+        k = na > 7u ? 7u : na;
+        if (!k || n + k > max || (m >> k)) return 0;
+        for (j = 0; j < k; j++, na--) out[n++] = (uint8_t)(*a++ | ((m >> j) & 1u) << 7);
+    }
+    return na ? 0u : n;
+}
+#include "../firmware/src/m1_book.c"
 #include "../firmware/src/m1_draw.c"
 
 /* ------------------------------------------------------------ the script */
@@ -133,6 +174,7 @@ static void run(uint32_t ms)
     uint32_t end = fm1_ms + ms;
     while ((int32_t)(fm1_ms - end) < 0) {
         m1_input();
+        m1_service();
         m1_leds();
         m1_draw();
         {
@@ -150,12 +192,14 @@ static void turn(uint32_t e, int32_t s) { host_enc[e] = s; run(60); }
 
 int main(int argc, char **argv)
 {
+    memset(host_fl, 0xFF, sizeof host_fl);
     uint32_t k;
     dir = argc > 1 ? argv[1] : "build/m1_fm1";
     host_tracks_init();
     fm1_ms = 1000;
     host_up[1].used = 1; host_up[1].engine = 0; str_cpy(host_up[1].name, "BASS 1", 13);   /* a Felucca user preset */
     m1_init();
+    m1_boot();                                                              /* (main.c: the songs and sketches kept) */
     run(6500);
     shot("01_home");
     if (spl.on) FAIL("the opening never ends");
@@ -244,27 +288,84 @@ int main(int argc, char **argv)
     press(B_ARP);
     if (M1T->p[P_AMODE]) FAIL("ARP tap off");
 
-    /* the loop: REC from stop starts it and records the keys; REC off; PLAY stops; SEQ held: K1 the length; held 2 s: erased */
-    press(B_REC); run(100);
-    if (!song.rec || !song.playing) FAIL("REC: rec %u playing %u", song.rec, song.playing);
-    fm1_in.notes = 1u << 10; run(250); fm1_in.notes = 0; run(250);
-    fm1_in.notes = 1u << 14; run(250); fm1_in.notes = 0; run(1200);
-    press(B_REC);
-    if (song.rec || !song.playing) FAIL("REC again: rec %u playing %u", song.rec, song.playing);
-    if (sq_empty()) FAIL("REC: nothing recorded");
-    run(2000);
-    shot("12_loop_dance");
-    if (cat.clip != CAT_DANSE) FAIL("the loop: no dance (clip %u)", cat.clip);
-    press(B_SAVE); run(200);
-    if (host_flash_writes) FAIL("SAVE while playing wrote");
+    /* the tape and the sketchbook: nothing yet; two phrases played, 5 s apart; REC held keeps the last one, held again
+     * the two; PLAY plays it, he dances; the songs (as the Carnet app sends them) come first; SEQ held: the list, K1
+     * chooses, let go: it plays; REC in the list twice: the sketch erased (a song: not) */
+    press(B_PLAY); run(200);
+    if (demo_on || strcmp(m1.hval, "EMPTY")) FAIL("PLAY with nothing: %s", m1.hval);   /* (the only words PLAY says) */
+    run(5000);                                                              /* (the keys of before: an older phrase) */
+    {
+        uint32_t k2;
+        for (k2 = 0; k2 < 4u; k2++) { fm1_in.notes = 1u << (8 + k2 * 2); run(220); fm1_in.notes = 0; run(120); }
+        run(5000);
+        for (k2 = 0; k2 < 6u; k2++) { fm1_in.notes = 1u << (12 + (k2 % 3) * 2); run(200); fm1_in.notes = 0; run(100); }
+        run(800);
+    }
+    host_pressed = 1u << B_REC; run(800); host_released = 1u << B_REC; run(300);
+    shot("12_kept");
+    if (m1b.nsk != 1u || pl_count != 1u || pl_item[0].n != 6u) FAIL("REC held: %u sketches, %u pieces, %u notes", m1b.nsk, pl_count, pl_item[0].n);
+    host_pressed = 1u << B_REC; run(800); host_released = 1u << B_REC; run(300);
+    if (m1b.nsk != 1u || pl_item[0].n != 10u) FAIL("REC held again: %u sketches, %u notes (the two phrases: 10)", m1b.nsk, pl_item[0].n);
+    press(B_PLAY); run(1000);
+    shot("13_tape");
+    if (!demo_on || m1.beat < 2u || cat.clip != CAT_DANSE) FAIL("PLAY: on %u beats %u clip %u", demo_on, m1.beat, cat.clip);
+    {
+        uint32_t g = 0;
+        while (demo_on && !pl_wait && g++ < 2000u) run(15);                 /* to its end, then the gap */
+        if (!pl_wait) FAIL("the tape never ends its piece");
+    }
     press(B_PLAY); run(300);
-    if (song.playing) FAIL("PLAY: not stopped");
-    host_pressed = 1u << B_SEQ; run(100); turn(EN_K1, 1); run(100); host_released = 1u << B_SEQ; run(100);
-    if (M1T->p[P_SLEN] != 64) FAIL("SEQ K1: length %d", M1T->p[P_SLEN]);
-    host_pressed = 1u << B_SEQ; run(2300);
-    shot("13_erased");
-    host_released = 1u << B_SEQ; run(200);
-    if (!sq_empty()) FAIL("SEQ held 2 s: not erased");
+    if (demo_on) FAIL("PLAY again: still playing");
+    {   /* two songs, as ED_SONG_BEGIN / WRITE / END leave them */
+        static const uint8_t SONG[] = {0, 60, 90, 20, 50, 64, 90, 20, 50, 67, 90, 20, 50, 72, 90, 20,   /* dt note vel */
+                                       50, 67, 90, 20, 50, 64, 90, 20, 50, 62, 90, 20, 50, 60, 90, 60};  /* len, x8 */
+        song_hdr_t h;
+        uint32_t took;
+        memset(&h, 0, sizeof h);
+        fl_erase4k(SONG_BASE, &took);
+        h.magic = SONG_MAGIC; h.version = 1; h.count = 2; h.data_len = 2u * sizeof SONG;
+        h.e[0].off = 0; h.e[0].notes = 8; memcpy(h.e[0].name, "GYMNOPEDIE", 10);
+        h.e[1].off = sizeof SONG; h.e[1].notes = 8; memcpy(h.e[1].name, "NOCTURNE", 8);
+        fl_write(SONG_BASE + SONG_DATA, SONG, sizeof SONG);
+        fl_write(SONG_BASE + SONG_DATA + sizeof SONG, SONG, sizeof SONG);
+        h.crc = st_crc32(host_xip(SONG_BASE + SONG_DATA), h.data_len);
+        fl_write(SONG_BASE, &h, sizeof h);
+        m1b.scan = 1; run(100);
+        if (pl_count != 3u || pl_songs != 2u || strcmp(pl_item[0].name, "GYMNOPEDIE") || strcmp(pl_item[2].name, "SKETCH 1"))
+            FAIL("songs: %u pieces, %u songs, %s / %s", pl_count, pl_songs, pl_item[0].name, pl_item[2].name);
+        host_edn = 0;
+        ed_m1_handle(ED_SONG_INFO, 0, 0);
+        if (host_ed[0] != 2u || host_ed[1] != 8u) FAIL("ED_SONG_INFO: %u songs, %u notes", host_ed[0], host_ed[1]);
+        host_edn = 0;
+        ed_m1_handle(ED_SK_INFO, 0, 0);
+        if (host_ed[0] != 1u) FAIL("ED_SK_INFO: %u sketches", host_ed[0]);
+    }
+    host_pressed = 1u << B_SEQ; run(200);                                   /* the list: K1 down twice: the sketch */
+    turn(EN_K1, 1); turn(EN_K1, 1); run(200);
+    shot("14_list");
+    if (!m1.list || pl_cursor != 2u) FAIL("SEQ held: list %u cursor %u", m1.list, pl_cursor);
+    turn(EN_K1, -1); run(100);                                              /* .. back up: NOCTURNE */
+    host_released = 1u << B_SEQ; run(300);
+    if (!demo_on || pl_idx != 1u || m1.list) FAIL("the list, let go: on %u playing %u", demo_on, pl_idx);
+    run(1500);
+    shot("14b_tape_song");
+    press(B_OCTUP); run(300);
+    if (pl_idx != 2u) FAIL("OCT+ while it plays: %u", pl_idx);
+    if (song.octave) FAIL("OCT+ while it plays changed the octave");
+    press(B_OCTDN); run(150); press(B_OCTDN); run(300);
+    if (pl_idx != 1u) FAIL("OCT- twice: %u", pl_idx);
+    press(B_PLAY); run(300);
+    host_pressed = 1u << B_SEQ; run(200);
+    turn(EN_K1, -3); run(100);
+    press(B_REC); run(200);
+    if (pl_del) FAIL("REC on a song: erase asked");
+    turn(EN_K1, 1); turn(EN_K1, 1); turn(EN_K1, 1); run(100);                 /* (one piece a click: the last, the sketch) */
+    press(B_REC); run(200);
+    shot("15_erase");
+    if (pl_del != 3u) FAIL("REC in the list: no ERASE? (%u)", pl_del);
+    press(B_REC); run(300);
+    host_released = 1u << B_SEQ; run(300);
+    if (m1b.nsk || pl_count != 2u || demo_on) FAIL("REC twice: %u sketches, %u pieces, playing %u", m1b.nsk, pl_count, demo_on);
     run(1500);
 
     /* SAVE: this sound kept; back to it later: yours; SAVE held: the factory one */

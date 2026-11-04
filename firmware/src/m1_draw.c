@@ -340,6 +340,84 @@ static inline int room_grain(uint32_t x, uint32_t y)
     return (h * 0x5bd1e995u >> 28) < 3u;                                     /* ~ 3 in 16 */
 }
 
+#ifdef M1_TAPE
+/* ------------------------------------------------------------ the tape: its reels at the top of the room */
+static void dk_disc(uint16_t *buf, uint32_t bh, int32_t oy, int32_t cx, int32_t cy, int32_t r, uint16_t c, int ring)
+{
+    int32_t x, y;
+    for (y = cy - r; y <= cy + r; y++) {
+        int32_t yy = y + oy;
+        if (yy < 0 || yy >= (int32_t)bh)
+            continue;
+        for (x = cx - r; x <= cx + r; x++) {
+            int32_t d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+            if (d <= r * r && (!ring || d > (r - 2) * (r - 2)) && x >= 0 && x < 240)
+                buf[(uint32_t)yy * 240u + (uint32_t)x] = c;
+        }
+    }
+}
+static void dk_line(uint16_t *buf, uint32_t bh, int32_t oy, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
+{
+    int32_t n = (x1 - x0 > 0 ? x1 - x0 : x0 - x1) + (y1 - y0 > 0 ? y1 - y0 : y0 - y1), i;
+    for (i = 0; i <= n; i++) {
+        int32_t x = x0 + (x1 - x0) * i / (n ? n : 1), y = y0 + (y1 - y0) * i / (n ? n : 1) + oy;
+        if (y >= 0 && y < (int32_t)bh && x >= 0 && x < 240) {
+            buf[(uint32_t)y * 240u + (uint32_t)x] = c;
+            if (y + 1 < (int32_t)bh)
+                buf[(uint32_t)(y + 1) * 240u + (uint32_t)x] = c;
+        }
+    }
+}
+static void pl_time(char *b, uint32_t d10)
+{
+    uint32_t sec = d10 / 100u, k = 0;
+    if (sec >= 600u)
+        b[k++] = (char)('0' + sec / 600u % 10u);
+    b[k++] = (char)('0' + sec / 60u % 10u);
+    b[k++] = ':';
+    b[k++] = (char)('0' + sec % 60u / 10u);
+    b[k++] = (char)('0' + sec % 10u);
+    b[k] = 0;
+}
+/* two reels turning (the tape wound from the left one to the right one as the piece goes), the piece, its time */
+static void dk_draw(uint16_t *buf, uint32_t bh, int32_t oy, uint16_t ink, uint16_t acc, uint16_t paper, uint16_t tape)
+{
+    const pl_item_t *it = &pl_item[pl_idx % PL_MAX];
+    uint32_t el = demo_pos / 441u, dur = it->dur10, p = dur ? (el >= dur ? 1000u : el * 1000u / dur) : 0u, k, r;
+    uint32_t ang = demo_pos * 1715u;                                         /* (a turn every ~2.5 s) */
+    int32_t lt = 9 + (int32_t)((1000u - p) * 12u / 1000u), rt = 9 + (int32_t)(p * 12u / 1000u);
+    char b[24], c[12];
+    dk_line(buf, bh, oy, 30 - lt, 34, 14, 64, ink);                           /* the tape: down, across, up */
+    dk_line(buf, bh, oy, 14, 64, 122, 64, ink);
+    dk_line(buf, bh, oy, 100 + rt, 34, 122, 64, ink);
+    for (r = 0; r < 2u; r++) {
+        int32_t cx = r ? 100 : 30, cy = 34, w = r ? rt : lt;
+        uint32_t a0 = ang + r * 0x2AAAAAAAu;
+        dk_disc(buf, bh, oy, cx, cy, 24, paper, 0);                          /* the flange */
+        dk_disc(buf, bh, oy, cx, cy, w, tape, 0);                            /* the tape wound on it */
+        dk_disc(buf, bh, oy, cx, cy, 24, ink, 1);
+        for (k = 0; k < 3u; k++) {                                           /* the spokes, turning */
+            uint32_t a = a0 + k * 0x55555555u;
+            int32_t co = sine_i(a + 0x40000000u), si = sine_i(a);
+            dk_line(buf, bh, oy, cx + co * 6 / 32768, cy + si * 6 / 32768, cx + co * 21 / 32768, cy + si * 21 / 32768, ink);
+        }
+        dk_disc(buf, bh, oy, cx, cy, 5, paper, 0);                           /* the hub */
+        dk_disc(buf, bh, oy, cx, cy, 5, ink, 1);
+    }
+    pf_draw_s(buf, 240u, bh, 134, 14 + oy, it->name, ink, pf_fit(it->name, 100, 2));
+    pl_time(b, el);
+    str_cpy(b + str_len(b), "/", 2);
+    pl_time(c, dur);
+    str_cpy(b + str_len(b), c, 8);
+    pf_draw_s(buf, 240u, bh, 134, 34 + oy, b, acc, pf_fit(b, 100, 2));
+    fmt_int(b, (int32_t)pl_idx + 1);
+    str_cpy(b + str_len(b), " OF ", 5);
+    fmt_int(c, (int32_t)pl_count);
+    str_cpy(b + str_len(b), c, 8);
+    pf_draw_s(buf, 240u, bh, 134, 54 + oy, b, ink, pf_fit(b, 100, 2));
+}
+#endif
+
 /* grid rows gy0 .. gy1-1 to the LCD (3 screen rows each), through the canvas, 41 grid rows at a time */
 static void scene_rows(uint32_t gy0, uint32_t gy1)
 {
@@ -426,6 +504,13 @@ static void scene_rows(uint32_t gy0, uint32_t gy1)
                 int32_t s1 = pf_fit(cap.lab, 216, 6);
                 pf_draw_s(cv_px, 240u, bh, 12, 26 + oy, cap.lab, ink, s1);
             }
+#ifdef M1_TAPE
+            else if (demo_on) {                                              /* the tape plays: its reels */
+                uint16_t paper = swap16(m1_mix(room_col(RC_WALL, w, n), M1_RGB(0xff, 0xf4, 0xe0), 25));
+                uint16_t tape = swap16(n > 64 ? M1_RGB(0x8a, 0x6a, 0x4a) : M1_RGB(0x4a, 0x30, 0x20));
+                dk_draw(cv_px, bh, oy, ink, acc, paper, tape);
+            }
+#endif
         }
         lcd_blit(0, sy0, 240u, nr * 3u, cv_px);
         gy0 += nr;
@@ -465,7 +550,11 @@ static int cat_sel(uint32_t c) { return c == CAT_CALIN || c == CAT_JOUER || c ==
 static void cat_think(void)
 {
     uint32_t now = fm1_ms, c = cat.clip;
+#ifdef M1_TAPE
+    int playing = (m1.notes_ms && now - m1.notes_ms < 1200u) || demo_on;   /* (the tape too: he listens) */
+#else
     int playing = m1.notes_ms && now - m1.notes_ms < 1200u;
+#endif
     int touched = m1.touched != M1T_NONE && now - m1.t_ms < 1500u;
     if (playing || touched)
         cat.quiet_since = now;
@@ -636,6 +725,55 @@ static void m1_globe_draw(int all)
     }
 }
 
+#ifdef M1_TAPE
+/* ------------------------------------------------------------ the tape's list (SEQ held): the same wood as GLO */
+static void m1_list_row(uint32_t row, uint32_t k)
+{
+    const uint8_t *rgb = M1_PAD_RGB[m1.pad];
+    uint16_t acc = m1_mix(M1_RGB(rgb[0], rgb[1], rgb[2]), G1_INK, 25);
+    int hot = k == pl_cursor, del = pl_del == k + 1u, playing = demo_on && k == pl_idx;
+    char b[12];
+    g1_strip(38u + row * 24u, 24u, hot ? G1_HOT : G1_BG);
+    if (k < pl_count) {
+        pf_draw(cv_px, 240u, 24u, 10, 7, playing ? ">" : k < pl_songs ? "*" : " ", swap16(hot ? acc : G1_DIM));
+        pf_draw(cv_px, 240u, 24u, 26, 7, del ? "ERASE? REC" : pl_item[k].name,
+                swap16(del ? acc : hot ? G1_INK : m1_mix(G1_INK, G1_BG, 20)));
+        if (!del) {
+            pl_time(b, pl_item[k].dur10);
+            pf_draw(cv_px, 240u, 24u, 230 - pf_width(b), 7, b, swap16(hot ? acc : G1_DIM));
+        }
+    }
+    cv_blit(0, 38u + row * 24u);
+}
+static void m1_list_draw(int all)
+{
+    static uint32_t sig;
+    uint32_t first = pl_cursor > 3u ? pl_cursor - 3u : 0u, row, v;
+    char b[16], c[8];
+    if (pl_count > 7u && first + 7u > pl_count)
+        first = pl_count - 7u;
+    v = first | (uint32_t)pl_cursor << 8 | (uint32_t)pl_del << 16 | ((uint32_t)pl_count << 24 ^ (demo_on ? (uint32_t)pl_idx << 4 : 0u));
+    if (!all && v == sig)
+        return;
+    sig = v;
+    if (all) {
+        lcd_fill(0, 0, 240, 240, G1_BG);
+        g1_strip(208u, 30u, G1_BG);
+        pf_draw(cv_px, 240u, 30u, 10, 10, "K1 CHOOSE  REC ERASE", swap16(G1_DIM));
+        cv_blit(0, 208);
+    }
+    g1_strip(2u, 36u, G1_BG);
+    pf_draw(cv_px, 240u, 36u, 10, 14, "TAPE", swap16(G1_INK));
+    fmt_int(b, (int32_t)pl_count);
+    str_cpy(b + str_len(b), pl_count == 1u ? " PIECE" : " PIECES", 8);
+    (void)c;
+    pf_draw(cv_px, 240u, 36u, 230 - pf_width(b), 14, pl_count ? b : "EMPTY", swap16(G1_DIM));
+    cv_blit(0, 2);
+    for (row = 0; row < 7u; row++)
+        m1_list_row(row, first + row);
+}
+#endif
+
 /* ------------------------------------------------------------ the screen asleep (GLOBE VEILLE ECRAN) */
 static struct { uint8_t st; uint32_t t; } m1_scr;                            /* 0 on, 1 off, 2 waking (SLPOUT sent) */
 
@@ -677,8 +815,17 @@ static void m1_draw(void)
     int wake = m1_screen_awake();
     if (!wake)
         return;
+#ifdef M1_TAPE
+    if (m1.list) {                                                           /* (the same as GLO: a page of its own) */
+        m1_list_draw(globe != 2u || wake == 2);
+        globe = 2;
+        if (wake == 2)
+            lcd_power(2);
+        return;
+    }
+#endif
     if (m1.globe) {
-        m1_globe_draw(!globe || wake == 2);
+        m1_globe_draw(globe != 1u || wake == 2);
         globe = 1;
         if (wake == 2)
             lcd_power(2);
@@ -749,6 +896,15 @@ static void m1_draw(void)
         cat_play(cat_night() ? CAT_SLEEP : CAT_WAKE);
     }
     cat_think();
+#ifdef M1_TAPE
+    {
+        static uint8_t dk_was;
+        if (dk_was != demo_on) {                                             /* the tape starts or stops: the top again */
+            dk_was = demo_on;
+            cat.cap_sig = 0xFFFFFFFFu;
+        }
+    }
+#endif
     {
         int words = m1_caption();
         cat_tick();
@@ -758,6 +914,15 @@ static void m1_draw(void)
         } else if (words) {
             scene_rows(0, CAP_GY);
         }
+#ifdef M1_TAPE
+        else if (demo_on && !cap.show) {                                     /* the reels turn: ~8 pictures a second */
+            static uint32_t dk_ms;
+            if (now - dk_ms >= 120u) {
+                dk_ms = now;
+                scene_rows(0, CAP_GY);
+            }
+        }
+#endif
     }
     if (wake == 2)
         lcd_power(2);                                                        /* DISPON: the picture is there */

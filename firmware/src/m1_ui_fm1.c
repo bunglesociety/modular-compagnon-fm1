@@ -11,16 +11,19 @@
  *   LFO          K1 MOD (the cutoff waves: the SMK's mod wheel)  K2 VIBRATO  K3 TREMOLO  K4 SPEED (one LFO, all three)
  *   FX           K1 ECHO TIME (free, it glides)  K2 ECHO  K3 TAPE (wow, flutter)  K4 WARMTH (saturation, the top)
  *   ARP          a tap: on / off; held: K1 its mode, K2 its speed, K3 the tempo (a DAW's MIDI clock: seq.c follows it)
- *   PLAY         the loop: play / stop.  REC: what you play goes into the loop (in time; from stop it starts it);
- *                again: no more. SEQ held: K1 the loop's length (1, 2, 4 bars), K3 the tempo; held 2 s alone: erased
+ *   PLAY         the tape (Modular One's): the songs sent from the Carnet app, then your sketches, one after the
+ *                other; again: stop. While it plays OCT+ the next one, OCT- back to the start (twice: the one before)
+ *   REC          held: the sketchbook keeps the last phrase you played (held again at once: one phrase further back)
+ *   SEQ          held: the tape's list; K1 chooses, let go: it plays. REC in the list: erase that sketch (REC again)
  *   SAVE         the sound as it is, kept for its place in PRESETS (user preset 1..16, flash); held 2 s: the factory one
  *   GLO          the settings (K1 or SELECT: the line, K2 or PRESETS: its value; GLO or HOME: back)
  *   SEL          time with him (m1_draw.c): a few cuddles (eyes closed, hearts), then he plays (a ball, a stick, a
  *                bubble), hides off the screen, peeks in and comes running back; now and then a present (a flower,
  *                a stick, a pearl). Asleep at night: he sleeps on
- *   OCT- / OCT+  octaves. The MASTER pot: the volume (master.c)
- * The screen: m1_draw.c (the same room, the same companions; they dance while the ARP or the loop plays). Only part 1
- * plays; the other three are silent. */
+ *   OCT- / OCT+  octaves (the tape playing: next, start, previous). The MASTER pot: the volume (master.c)
+ * The screen: m1_draw.c (the same room, the same companions; they dance while the ARP or the tape plays; the tape's
+ * reels turn at the top). The tape and the sketchbook: m1_tape.c (seq.c), m1_book.c. Only part 1 plays. */
+#define M1_TAPE 1                /* (m1_draw.c: the tape's reels and list) */
 
 /* the sounds, in the SMK-37's pad order (PRESETS steps through them); their colours (the words' accent) */
 static const uint8_t M1_PAD_SOUND[16] = {0, 1, 2, 3, 4, 5, 14, 15, 6, 7, 8, 9, 10, 11, 12, 13};
@@ -68,14 +71,17 @@ static struct {
     uint8_t hold, hold_used; /* ARP or SEQ held (a B_* label, 0xFF none); a knob turned meanwhile */
     uint32_t hold_ms;        /* since when */
     const char *hlab;        /* M1T_HOLD: the words */
-    char hval[16];
+    char hval[16], hbuf[20];
+    uint8_t list;            /* SEQ held: the tape's list on the screen */
+    uint8_t rec_down;        /* REC held (1), the sketch asked (2) */
+    uint32_t rec_ms, octdn_ms;
     uint8_t page;            /* PG_* */
     uint8_t mod, speed;      /* LFO MOD and SPEED 0..127 (kept across the sounds, as the SMK's mod wheel) */
     uint8_t vib, trem;       /* LFO VIBRATO, TREMOLO 0..127 (the same) */
     uint8_t tape, warm;      /* FX TAPE, WARMTH 0..127 */
     uint8_t save_down;       /* SAVE held (its press time: save_ms); 2: the long press done */
     uint32_t save_ms;
-    uint32_t beat;           /* the ARP's or the loop's steps (the companion dances on them) */
+    uint32_t beat;           /* the ARP's steps, the tape's notes (the companion dances on them) */
     uint8_t dancing;
     uint8_t calin;           /* SEL: a cuddle asked (m1_draw.c cat_think plays it) */
     uint32_t calin_ms;       /* (its LED lit a moment) */
@@ -267,34 +273,11 @@ static void mp_turn(uint32_t k, int32_t s)
         mp_show("SPEED", MP_RATE_N[M1P[MP_ARATE]]);
 }
 
-/* ------------------------------------------------------------ the loop (Felucca's sequencer, part 1) */
-static const char *const SQ_LEN_N[3] = {"1 BAR", "2 BARS", "4 BARS"};
-static uint32_t sq_len_i(void) { return M1T->p[P_SLEN] >= 64 ? 2u : M1T->p[P_SLEN] >= 32 ? 1u : 0u; }
-static int sq_empty(void)
+/* the tape's words: copied (the sketchbook's names are its own buffers) */
+static void m1_say(const char *lab, const char *val)
 {
-    uint32_t i;
-    for (i = 0; i < NSTEP; i++)
-        if (step_on(&M1T->step[i]))
-            return 0;
-    return 1;
-}
-static void sq_turn(uint32_t k, int32_t s)                                   /* SEQ held, K1 + k turned s */
-{
-    m1.hold_used = 1;
-    if (k == 0) {
-        static const int16_t LEN[3] = {16, 32, 64};
-        M1T->p[P_SLEN] = LEN[clamp((int32_t)sq_len_i() + (s > 0 ? 1 : -1), 0, 2)];
-        mp_show("LOOP", SQ_LEN_N[sq_len_i()]);
-    } else if (k == 2) {
-        mp_tempo_turn(s);
-    }
-}
-static void sq_clear(void)
-{
-    fm1_irq_off();
-    track_defaults_steps(M1T);
-    fm1_irq_on();
-    mp_show("LOOP", "ERASED");
+    str_cpy(m1.hbuf, lab, sizeof m1.hbuf);
+    mp_show(m1.hbuf, val);
 }
 
 /* ------------------------------------------------------------ the sound */
@@ -392,7 +375,6 @@ static void m1_init(void)
     }
     song.octave = 0;
     song.rec = 0;
-    cin_bars = 0;                                                            /* (REC from stop: no count-in) */
     fm1_led_dim_level(0);
     for (k = 1; k < NTRK; k++)                                               /* parts 2..4 silent */
         trk[k].p[P_LEVEL] = 0;
@@ -400,7 +382,6 @@ static void m1_init(void)
     song.g[G_RTYPE] = 0;
     song.g[G_DTIME] = 1;
     song.g[G_DMIX] = 100;
-    trk[0].p[P_SLEN] = 32;                                                   /* the loop: 2 bars of 1/16 */
     g1_boot();
     mp_boot();
     m1_sound(0);
@@ -464,11 +445,24 @@ static void m1_btn(uint32_t b, int down)
             if (!m1.hold_used && b == B_ARP) {                               /* a tap: on / off */
                 mp_apply(M1T, !M1T->p[P_AMODE]);
                 mp_show("ARP", M1T->p[P_AMODE] ? MP_ATYPE_N[M1P[MP_ATYPE]] : "OFF");
-            } else if (!m1.hold_used && b == B_SEQ) {                         /* a tap: what the loop is */
-                mp_show("LOOP", sq_empty() ? "EMPTY" : SQ_LEN_N[sq_len_i()]);
+            } else if (b == B_SEQ && m1.hold_used == 1u && pl_count) {      /* the list, a piece chosen: it plays */
+                if (demo_on) {
+                    pl_target = pl_cursor;
+                    demo_req = 6;
+                } else {
+                    pl_start = pl_cursor;
+                    demo_req = 1;
+                }
+            }
+            if (b == B_SEQ) {
+                m1.list = 0;
+                pl_del = 0;
+                m1.dirty = 1;
             }
             m1.hold = 0xFF;
         }
+        if (b == B_REC)
+            m1.rec_down = 0;
         if (b == B_SAVE && m1.save_down) {
             if (m1.save_down == 1u)
                 m1_save();                                                   /* (a long press did its job already) */
@@ -479,6 +473,15 @@ static void m1_btn(uint32_t b, int down)
     switch (b) {
     case B_OCTDN: case B_OCTUP: {
         char o[6] = "+";
+        if (demo_on) {                                                       /* the tape: next, start, the one before */
+            if (b == B_OCTUP)
+                demo_req = 3;
+            else
+                demo_req = m1.octdn_ms && fm1_ms - m1.octdn_ms < 1000u ? 5u : 4u;
+            m1.octdn_ms = b == B_OCTDN && demo_req == 4u ? (fm1_ms | 1u) : 0u;
+            m1.active_ms = fm1_ms;
+            break;
+        }
         song.octave = (int8_t)clamp(song.octave + (b == B_OCTUP ? 1 : -1), -3, 3);
         fmt_int(o + (song.octave > 0), song.octave);
         mp_show("OCTAVE", o);
@@ -488,16 +491,41 @@ static void m1_btn(uint32_t b, int down)
         m1.hold = (uint8_t)b;
         m1.hold_used = 0;
         m1.hold_ms = fm1_ms;
+        if (b == B_SEQ) {                                                    /* the tape's list */
+            m1.list = 1;
+            pl_cursor = (uint8_t)(demo_on ? pl_idx : pl_start);
+            pl_del = 0;
+            m1.globe = 0;
+            m1.active_ms = fm1_ms;
+            m1.dirty = 1;
+        }
         break;
     case B_PLAY:
-        transport_req = song.playing ? 2u : 1u;
-        mp_show("LOOP", song.playing ? "STOP" : "PLAY");
+        if (!pl_count && !demo_on) {
+            m1_say("TAPE", "EMPTY");
+            break;
+        }
+        demo_req = demo_on ? 2u : 1u;                                        /* (the reels say it) */
+        m1.touched = M1T_NONE;
+        m1.active_ms = fm1_ms;
+        m1.dirty = 1;
         break;
     case B_REC:
-        song.rec = song.rec ? 0u : 1u;
-        if (song.rec && !song.playing)
-            transport_req = 1u;                                              /* (from stop: it starts) */
-        mp_show("REC", song.rec ? "ON" : "OFF");
+        if (m1.list) {                                                       /* in the list: erase this sketch? */
+            if (pl_cursor < pl_songs) {
+                m1_say(pl_item[pl_cursor].name, "A SONG");                   /* (the songs: from the Carnet app) */
+            } else if (pl_cursor < pl_count && pl_del == pl_cursor + 1u) {
+                m1_del_req = (uint8_t)(pl_cursor + 1u);                      /* REC again: erased (m1_book.c) */
+                pl_del = 0;
+            } else if (pl_cursor < pl_count) {
+                pl_del = (uint8_t)(pl_cursor + 1u);
+            }
+            m1.hold_used = 2;                                                /* (letting SEQ go plays nothing) */
+            m1.dirty = 1;
+            break;
+        }
+        m1.rec_down = 1;
+        m1.rec_ms = fm1_ms;
         break;
     case B_SAVE: m1.save_down = 1; m1.save_ms = fm1_ms; break;
     case B_SCL:                                                              /* SEL (printed so; SCL in panel.c): a cuddle */
@@ -561,8 +589,14 @@ static void m1_input(void)
                 g1_turn(s);
         } else if (m1.hold == B_ARP) {                                       /* ARP held: choose */
             mp_turn(k, s);
-        } else if (m1.hold == B_SEQ) {                                       /* SEQ held: the loop */
-            sq_turn(k, s);
+        } else if (m1.hold == B_SEQ) {                                       /* SEQ held: the tape's list */
+            if (k == 0 && pl_count) {
+                pl_cursor = (uint8_t)clamp((int32_t)pl_cursor + (s > 0 ? 1 : -1), 0, (int32_t)pl_count - 1);
+                pl_del = 0;
+                if (m1.hold_used != 2u)
+                    m1.hold_used = 1;
+                m1.dirty = 1;
+            }
         } else {
             m1_knob(PG_KNOB[m1.page % PG_N][k], s);
         }
@@ -573,9 +607,10 @@ static void m1_input(void)
         if ((released >> k) & 1u)
             m1_btn(panel_btn_of(k), 0);
     }
-    if (m1.hold == B_SEQ && !m1.hold_used && fm1_ms - m1.hold_ms >= 2000u) { /* SEQ held 2 s alone: erased */
-        m1.hold_used = 2;
-        sq_clear();
+    if (m1.rec_down == 1u && fm1_ms - m1.rec_ms >= 600u) {                   /* REC held: keep the last phrase */
+        m1.rec_down = 2;
+        m1_keep_req = 1;
+        m1.active_ms = fm1_ms;
     }
     if (m1.save_down == 1u && fm1_ms - m1.save_ms >= 2000u) {                /* SAVE held 2 s: the factory sound */
         m1.save_down = 2;
@@ -583,17 +618,17 @@ static void m1_input(void)
     }
     if (fm1_input_note_edges())                                              /* the companion listens */
         m1.notes_ms = m1.active_ms = fm1_ms, m1.vel = (uint8_t)kb_vel;
-    {   /* the ARP's or the loop's steps: the companion dances on them */
-        static uint32_t last_arp, last_seq, beat_ms;
+    {   /* the ARP's steps, the tape's notes: the companion dances on them */
+        static uint32_t last_arp, last_tape, beat_ms;
         track_t *t = M1T;
-        uint32_t a = t->arp_idx, q = t->seq_idx;
-        int arp = t->p[P_AMODE] && (t->arp_note || t->arp_phys), loop = song.playing && !sq_empty();
-        if ((arp && a != last_arp) || (loop && q != last_seq && (q & 1u) == 0u)) {
-            m1.beat++;                                                       /* (the loop: an 1/8 a step) */
+        uint32_t a = t->arp_idx, q = demo_i;
+        int arp = t->p[P_AMODE] && (t->arp_note || t->arp_phys), tape = demo_on && !pl_wait;
+        if ((arp && a != last_arp) || (tape && q != last_tape && fm1_ms - beat_ms > 90u)) {
+            m1.beat++;                                                       /* (the tape: at most a step in 90 ms) */
             beat_ms = fm1_ms;
         }
         last_arp = a;
-        last_seq = q;
+        last_tape = q;
         m1.dancing = (uint8_t)(beat_ms && fm1_ms - beat_ms < 700u);         /* (the gaps between the steps too) */
         if (m1.dancing)
             m1.active_ms = fm1_ms;
@@ -612,9 +647,9 @@ static void m1_leds(void)
     panel_led(B_ARP, M1T->p[P_AMODE] != 0);
     panel_led(B_OCTDN, song.octave < 0);
     panel_led(B_OCTUP, song.octave > 0);
-    panel_led(B_PLAY, song.playing != 0);
-    panel_led(B_REC, song.rec != 0);
-    panel_led(B_SEQ, m1.hold == B_SEQ);
+    panel_led(B_PLAY, demo_on != 0);
+    panel_led(B_REC, m1.rec_down != 0 || (m1.list && pl_del));
+    panel_led(B_SEQ, m1.list);
     panel_led(B_SAVE, m1_saved(m1.pad));
     panel_led(B_SCL, m1.calin_ms && fm1_ms - m1.calin_ms < 2500u);
 }
