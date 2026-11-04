@@ -389,6 +389,17 @@ clip("TERRITOIRE", fr)
 fr = [(sit("open"), 110)] * 10 + [(sit("squeeze", "o", flat=1, tilt=-0.08), 110)] * 14 + [(sit("content", tail=math.sin(i / 3)), 110) for i in range(16)]
 clip("BAILLEMENT", fr)
 
+# DANSE: while the ARP or the loop plays, a step of the dance on each beat (m1_draw.c steps it, not the clock): he sways
+# from one side to the other, a paw up, then the other, a little bounce between, the notes around him
+fr = []
+for i in range(8):
+    k = i % 4
+    if k == 0: c = sit("happy", tail=-1, tilt=-0.25, cx=35, paw=(24, 42 + (i // 4) * 4))     # a paw up high, leaning
+    elif k == 2: c = sit("happy", tail=1, tilt=0.25, cx=41, paw=(50, 44 - (i // 4) * 4))     # .. the other way
+    else: c = sit("happy", tail=0, cx=38, base=58, ear=1)                                     # the bounce between
+    fr.append((notes(c, i // 2) if k == 1 else c, 150))
+clip("DANSE", fr, 1)
+
 
 # ------------------------------------------------------------------ encode
 def grid(c):

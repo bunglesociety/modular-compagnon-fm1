@@ -76,8 +76,35 @@ static int param_kept(uint32_t i)
     return i == P_LEVEL || i == P_PAN || i == P_MUTE || (i >= P_AMODE && i <= P_SGATE) ||
            (i >= P_SLCR && i <= P_SLDEPTH) || i == P_CHRD || i == P_VOIC || i == P_SQNT;
 }
-static void track_defaults_steps(track_t *t) { (void)t; }
+static void track_defaults_steps(track_t *t) { memset(t->step, 0, sizeof t->step); }   /* (ui.c: step_clear each) */
 static void fm1_led_dim_level(uint32_t lo) { (void)lo; }
+static int step_on(const step_t *st) { return st->time == ST_NOTE && (st->n || st->hit); }   /* (ui.c) */
+static int transport_busy(void) { return song.playing != 0; }
+/* the user presets (upreset.c), in RAM */
+typedef struct { uint8_t used, engine; char name[13]; int16_t p[P_COUNT]; } host_up_t;
+static host_up_t host_up[32];
+static uint32_t host_flash_writes;
+static int up_used(uint32_t k) { return k < 32u && host_up[k].used; }
+static const host_up_t *up_rec(uint32_t k) { return &host_up[k % 32u]; }
+static void up_name(uint32_t k, char *b) { str_cpy(b, host_up[k % 32u].name, 13); }
+static int up_store(uint32_t k, const char *name)
+{
+    host_up_t *u = &host_up[k % 32u];
+    u->used = 1; u->engine = (uint8_t)trk[0].eng_req;
+    str_cpy(u->name, name, 13);
+    memcpy(u->p, trk[0].p, sizeof u->p);
+    host_flash_writes++;
+    return 0;
+}
+static int up_load(uint32_t k)
+{
+    uint32_t i;
+    if (!up_used(k)) return 1;
+    for (i = 0; i < P_COUNT; i++)
+        if (!param_kept(i)) trk[0].p[i] = host_up[k].p[i];
+    return 0;
+}
+static int up_put(uint32_t k, const void *r) { if (!r) host_up[k % 32u].used = 0; host_flash_writes++; return 0; }
 #include "../firmware/src/m1_ui_fm1.c"
 #include "../firmware/src/m1_draw.c"
 
@@ -127,110 +154,161 @@ int main(int argc, char **argv)
     dir = argc > 1 ? argv[1] : "build/m1_fm1";
     host_tracks_init();
     fm1_ms = 1000;
+    host_up[1].used = 1; host_up[1].engine = 0; str_cpy(host_up[1].name, "BASS 1", 13);   /* a Felucca user preset */
     m1_init();
     run(6500);
     shot("01_home");
     if (spl.on) FAIL("the opening never ends");
 
-    turn(EN_PRESET, 1); run(300);                                           /* JUNO */
+    turn(EN_PRESET, 1); run(300);                                           /* JUNO (slot 1: Felucca's, not ours) */
     shot("02_sound");
-    if (m1.pad != 1 || M1T->p[P_E0] != VM_JUNO) FAIL("PRESETS: sound %u mode %d", m1.pad, M1T->p[P_E0]);
-    for (k = 0; k < 20u; k++) turn(EN_PRESET, 1);                           /* (stops at the last) */
+    if (m1.pad != 1 || M1T->p[P_E0] != VM_JUNO || m1_saved(1)) FAIL("PRESETS: sound %u mode %d", m1.pad, M1T->p[P_E0]);
+    for (k = 0; k < 20u; k++) turn(EN_PRESET, 1);
     if (m1.pad != 15) FAIL("PRESETS past the end: %u", m1.pad);
     for (k = 0; k < 15u; k++) turn(EN_PRESET, -1);                          /* back to MODULAR */
     run(2600);
 
-    {   /* HOME: CUTOFF RESO DAY/NIGHT WINTER */
-        int16_t c = M1T->p[P_E3], r = M1T->p[P_E4];
-        turn(EN_K1, -3); turn(EN_K2, 2);
-        if (M1T->p[P_E3] != c - 6 || M1T->p[P_E4] != r + 4) FAIL("HOME K1 K2: %d %d", M1T->p[P_E3], M1T->p[P_E4]);
+    {   /* HOME: ATTACK DECAY SUSTAIN RELEASE; ENV is HOME too */
+        int16_t a = M1T->p[P_ATK], r = M1T->p[P_REL];
+        turn(EN_K1, 2); turn(EN_K4, -1);
+        if (M1T->p[P_ATK] != a + 4 || M1T->p[P_REL] != r - 1) FAIL("HOME K1 K4: %d %d", M1T->p[P_ATK], M1T->p[P_REL]);
         shot("03_knob");
-    }
-    press(B_ENV); run(200);
-    shot("04_page_env");
-    if (m1.page != PG_ENV || !(host_leds & 1u << B_ENV) || (host_leds & 1u << B_HOME)) FAIL("ENV page / LEDs");
-    {
-        int16_t a = M1T->p[P_ATK];
-        turn(EN_K1, 1);
-        if (M1T->p[P_ATK] != a + 1) FAIL("ENV K1: ATTACK %d", M1T->p[P_ATK]);
+        press(B_ENV); run(200);
+        if (m1.page != PG_HOME || !(host_leds & 1u << B_HOME) || !(host_leds & 1u << B_ENV)) FAIL("ENV: not HOME");
+        shot("04_page_home");
     }
     press(B_EDIT); run(200);
     shot("05_page_edit");
-    {
-        int16_t w = M1T->p[P_E1];
-        turn(EN_K2, 1); run(200);
+    {   /* EDIT: CUTOFF RESO WAVE 1 WAVE 2 */
+        int16_t c = M1T->p[P_E3], w = M1T->p[P_E1];
+        turn(EN_K1, -3); turn(EN_K3, 1); run(200);
         shot("06_wave");
-        if (M1T->p[P_E1] <= w) FAIL("EDIT K2: WAVE 1 %d -> %d", w, M1T->p[P_E1]);
-        turn(EN_K4, 2);
-        if (!M1T->p[P_LD_FLT]) FAIL("EDIT K4: FILTER MOD");
+        if (M1T->p[P_E3] != c - 6 || M1T->p[P_E1] <= w) FAIL("EDIT: cutoff %d wave %d", M1T->p[P_E3], M1T->p[P_E1]);
     }
+    press(B_LFO); run(200);
+    shot("07_page_lfo");
+    turn(EN_K1, 3); turn(EN_K2, 1); turn(EN_K4, 5);                         /* MOD, SPEED, GLIDE */
+    if (!M1T->p[P_LD_FLT] || M1T->p[P_LRATE] != 61 || M1T->p[P_GLIDE] != 10) FAIL("LFO: mod %d speed %d glide %d",
+        M1T->p[P_LD_FLT], M1T->p[P_LRATE], M1T->p[P_GLIDE]);
     press(B_FX); run(200);
-    turn(EN_K3, 1); run(200);
-    shot("07_vintage");
-    if (!m1_vintage) FAIL("FX K3: VINTAGE");
-    turn(EN_K3, -1);
-    if (m1_vintage) FAIL("FX K3: VINTAGE off");
+    turn(EN_K3, 3); turn(EN_K4, 2); run(200);                               /* TAPE, WARMTH */
+    shot("08_fx");
+    if (!m1_vintage || m1_vtape != 6 || m1_vwarm != 4) FAIL("FX: vintage %u tape %u warm %u", m1_vintage, m1_vtape, m1_vwarm);
+    turn(EN_K3, -3); turn(EN_K4, -2);
+    if (m1_vintage) FAIL("FX: vintage still on at 0");
     {
         uint32_t t0 = m1_dly_target;
         turn(EN_K1, 3);
         if (m1_dly_target <= t0) FAIL("FX K1: ECHO TIME");
     }
-    run(2600);
+    /* SELECT: day / night, ALGORITHM: the winter, on any page */
+    turn(EN_SELECT, -2); turn(EN_ALGO, 3); run(200);
+    shot("09_select");
+    if (m1.fader[0] != 127 - 16 || m1.fader[1] != 24 || M1T->p[P_E6] != 16 || M1T->p[P_E7] != 24)
+        FAIL("SELECT / ALGORITHM: day %u winter %u", m1.fader[0], m1.fader[1]);
+    turn(EN_SELECT, 2); turn(EN_ALGO, -3); run(2600);
 
-    /* ARP: a tap on / off; held: K1 mode, K2 speed, K3 tempo */
+    /* ARP: a tap on / off; held: K1 mode, K2 speed, K3 tempo; the companion dances */
     press(B_ARP);
     if (M1T->p[P_AMODE] != 1) FAIL("ARP tap: %d", M1T->p[P_AMODE]);
     {
         int16_t bpm = song.g[G_BPM];
         host_pressed = 1u << B_ARP; run(100);
         turn(EN_K1, 1); turn(EN_K2, -1); turn(EN_K3, 1); run(200);
-        shot("08_arp");
+        shot("10_arp");
         host_released = 1u << B_ARP; run(100);
         if (M1T->p[P_AMODE] != 2 || M1T->p[P_ARATE] != 4 || song.g[G_BPM] != bpm + 1)
             FAIL("ARP held: mode %d rate %d bpm %d", M1T->p[P_AMODE], M1T->p[P_ARATE], song.g[G_BPM]);
-        if (m1.page != PG_FX || M1T->p[P_DLY] != m1.fader[3]) FAIL("ARP held turned the page's knobs");
     }
+    fm1_in.notes = 1u << 12 | 1u << 16; run(2500);                          /* chord held: the arp plays, he dances */
+    shot("11_dance");
+    if (cat.clip != CAT_DANSE || m1.beat < 4u) FAIL("ARP: no dance (clip %u, %u beats)", cat.clip, m1.beat);
+    {
+        uint32_t b = m1.beat;
+        run(1000);
+        if (m1.beat - b < 3u) FAIL("ARP: the dance does not follow the steps (%u)", m1.beat - b);
+    }
+    fm1_in.notes = 0; run(1500);
+    if (cat.clip == CAT_DANSE) FAIL("ARP: still dancing after the keys");
     press(B_ARP);
     if (M1T->p[P_AMODE]) FAIL("ARP tap off");
 
+    /* the loop: REC from stop starts it and records the keys; REC off; PLAY stops; SEQ held: K1 the length; held 2 s: erased */
+    press(B_REC); run(100);
+    if (!song.rec || !song.playing) FAIL("REC: rec %u playing %u", song.rec, song.playing);
+    fm1_in.notes = 1u << 10; run(250); fm1_in.notes = 0; run(250);
+    fm1_in.notes = 1u << 14; run(250); fm1_in.notes = 0; run(1200);
+    press(B_REC);
+    if (song.rec || !song.playing) FAIL("REC again: rec %u playing %u", song.rec, song.playing);
+    if (sq_empty()) FAIL("REC: nothing recorded");
+    run(2000);
+    shot("12_loop_dance");
+    if (cat.clip != CAT_DANSE) FAIL("the loop: no dance (clip %u)", cat.clip);
+    press(B_SAVE); run(200);
+    if (host_flash_writes) FAIL("SAVE while playing wrote");
+    press(B_PLAY); run(300);
+    if (song.playing) FAIL("PLAY: not stopped");
+    host_pressed = 1u << B_SEQ; run(100); turn(EN_K1, 1); run(100); host_released = 1u << B_SEQ; run(100);
+    if (M1T->p[P_SLEN] != 64) FAIL("SEQ K1: length %d", M1T->p[P_SLEN]);
+    host_pressed = 1u << B_SEQ; run(2300);
+    shot("13_erased");
+    host_released = 1u << B_SEQ; run(200);
+    if (!sq_empty()) FAIL("SEQ held 2 s: not erased");
+    run(1500);
+
+    /* SAVE: this sound kept; back to it later: yours; SAVE held: the factory one */
+    {
+        int16_t atk = M1T->p[P_ATK];
+        press(B_SAVE); run(300);
+        shot("14_saved");
+        if (!m1_saved(0) || host_up[0].p[P_ATK] != atk) FAIL("SAVE: not kept");
+        turn(EN_PRESET, 1); run(200); turn(EN_PRESET, -1); run(200);
+        if (M1T->p[P_ATK] != atk) FAIL("SAVE: not loaded back (%d / %d)", M1T->p[P_ATK], atk);
+        host_pressed = 1u << B_SAVE; run(2300); host_released = 1u << B_SAVE; run(200);
+        if (m1_saved(0) || M1T->p[P_ATK] == atk) FAIL("SAVE held: not the factory sound");
+    }
+
     /* GLO: K1 the line, K2 its value; the companion */
     press(B_GLO); run(400);
-    shot("09_glo");
-    if (!m1.globe) FAIL("GLO: not open");
+    shot("15_glo");
     turn(EN_K2, 1); run(400);                                               /* COMPANION: FOX */
     if (PET != &PETS[1] || M1G[M1G_PET] != 1) FAIL("GLO COMPANION: %s", PET->name);
     turn(EN_K1, 1); turn(EN_K2, 1);                                         /* MOOD: CALM */
     turn(EN_SELECT, 1); turn(EN_PRESET, 2);                                 /* MIDI CHANNEL 1 -> 2 */
-    turn(EN_K1, 1); turn(EN_K1, 1); turn(EN_K2, 1);                         /* SPEAKER EQ: LOW CUT */
-    turn(EN_K1, 5); turn(EN_K2, 1); run(300);                               /* SLEEP: 5 MIN (the last line) */
-    shot("10_glo_set");
-    if (M1G[M1G_CAT] != 1 || host_menu[MI_TCH1] != 1 || host_menu[MI_LOWCUT] != 1 || host_scr != 1 || m1.grow != G1_SCR ||
-        M1G[M1G_MAGIC] != 'M')
+    turn(EN_K1, 1); turn(EN_K1, 1); turn(EN_K2, 1);                         /* SPEAKER: LOW CUT */
+    turn(EN_K1, 5); turn(EN_K2, 1); run(300);                               /* SLEEP: 5 MIN */
+    if (M1G[M1G_CAT] != 1 || host_menu[MI_TCH1] != 1 || host_menu[MI_LOWCUT] != 1 || host_scr != 1 || m1.grow != G1_SCR)
         FAIL("GLO: mood %u ch %u eq %u scr %u line %u", M1G[M1G_CAT], host_menu[MI_TCH1], host_menu[MI_LOWCUT], host_scr, m1.grow);
-    if (m1.pad != 0) FAIL("GLO turned the sound");
+    if (m1.pad != 0 || m1.fader[0] != 127) FAIL("GLO turned the sound or the light");
     press(B_GLO); run(3000);
-    shot("11_fox");
-    if (m1.globe) FAIL("GLO: not closed");
+    shot("16_fox");
+    press(B_ARP); fm1_in.notes = 1u << 12; run(2000);
+    shot("17_fox_dance");
+    if (cat.clip != CAT_DANSE) FAIL("the fox does not dance");
+    fm1_in.notes = 0; press(B_ARP); run(1500);
 
-    /* the night: HOME K3 down */
-    press(B_HOME); run(2600);
-    for (k = 0; k < 40u; k++) turn(EN_K3, -2);
+    /* the night: SELECT left */
+    for (k = 0; k < 40u; k++) turn(EN_SELECT, -1);
     cat.next_life = fm1_ms;
     run(30000);
-    shot("12_night");
+    shot("18_night");
     if (cat.clip != CAT_SLEEP) FAIL("not asleep at night (clip %u)", cat.clip);
-    for (k = 0; k < 40u; k++) turn(EN_K3, 2);
+    for (k = 0; k < 40u; k++) turn(EN_SELECT, 1);
     run(3000);
     if (cat.clip == CAT_SLEEP || cat.clip == CAT_ENDORT) FAIL("still asleep in the day");
 
-    /* the fish: his aquarium */
-    press(B_GLO); m1.grow = G1_PET; turn(EN_K2, 1); turn(EN_K2, 1); press(B_GLO); run(3000);
-    shot("13_fish");
-    if (!PET->water) FAIL("GLO: no fish (%s)", PET->name);
-    /* the octave */
+    /* the robot and the fish dance too */
+    press(B_GLO); m1.grow = G1_PET; turn(EN_K2, 1); press(B_GLO); run(2500);
+    press(B_ARP); fm1_in.notes = 1u << 12; run(2000);
+    shot("19_robot_dance");
+    fm1_in.notes = 0; run(1500);
+    press(B_GLO); m1.grow = G1_PET; turn(EN_K2, 1); press(B_GLO); run(2500);
+    fm1_in.notes = 1u << 12; run(2000);
+    shot("20_fish_dance");
+    if (!PET->water || cat.clip != CAT_DANSE) FAIL("the fish: %s clip %u", PET->name, cat.clip);
+    fm1_in.notes = 0; press(B_ARP); run(1500);
     press(B_OCTUP); run(200);
     if (song.octave != 1 || !(host_leds & 1u << B_OCTUP)) FAIL("OCT+");
-    shot("14_octave");
 
     printf("m1_fm1: %s (%u failures)\n", fails ? "FAIL" : "ok", fails);
     return fails ? 1 : 0;

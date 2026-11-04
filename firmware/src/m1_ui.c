@@ -49,6 +49,8 @@ static struct {
     uint8_t hold, hold_used; /* ARP / SCALE / CHORD held (0xFF none); a knob turned meanwhile */
     const char *hlab;        /* M1T_HOLD: the words */
     char hval[16];
+    uint32_t beat;           /* the ARP's steps (the companion dances on them) */
+    uint8_t dancing;
 } m1 = {.fader = {0xFF, 0xFF, 0xFF, 0xFF}, .grow = 0xFF, .hold = 0xFF};
 
 /* GLOBE, the settings: K2 .. K7 one each. Kept with the settings, in bytes no engine uses: favorites.factory[13]
@@ -425,6 +427,15 @@ static void m1_input(void)
     if (fm1_in.frames > 200u)
         m1_faders_apply(m1.fader[0] == 0xFF);
     m1_modwheel();
+    {   /* the ARP's steps: the companion dances on them */
+        static uint32_t last_arp, beat_ms;
+        if (M1T->p[P_AMODE] && (M1T->arp_note || M1T->arp_phys) && M1T->arp_idx != last_arp) {
+            m1.beat++;
+            beat_ms = fm1_ms;
+        }
+        last_arp = M1T->arp_idx;
+        m1.dancing = (uint8_t)(beat_ms && fm1_ms - beat_ms < 700u);   /* (the gaps between the steps too) */
+    }
     {   /* the cat listens: the last key */
         uint32_t n = fm1_input_note_edges();
         if (n) {

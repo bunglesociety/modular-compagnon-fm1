@@ -43,6 +43,7 @@ static struct {
     uint32_t snow_t, rnd;
     uint8_t full;                                 /* the whole room to draw */
     uint32_t cap_sig;
+    uint32_t beat;                                /* DANSE: the beat its step was taken on */
 } cat = {.night = -1, .winter = -1, .rnd = 0x2545F491u, .full = 1, .cap_sig = 0xFFFFFFFFu};
 
 static struct { uint8_t x, y, dx; } snow[32];
@@ -202,7 +203,11 @@ static int m1_caption(void)
     cap.show = m1.touched != M1T_NONE && fm1_ms - m1.t_ms < 2500u;
     if (cap.show) {
         switch (m1.touched) {
-        case M1T_PAD: str_cpy(cap.lab, cap.snd, sizeof cap.lab); break;   /* the sound picked, a moment */
+        case M1T_PAD:                                                        /* the sound picked, a moment */
+            str_cpy(cap.lab, cap.snd, sizeof cap.lab);
+            if (m1.value)
+                str_cpy(cap.val, "SAVED", sizeof cap.val);                   /* (the FM-1: yours, SAVE) */
+            break;
         case M1T_KNOB: str_cpy(cap.lab, m1_knob_name(m1.what), sizeof cap.lab); cap.bar = m1.value; break;
         case M1T_PAGE:                                                       /* (the FM-1: a page, its knobs) */
             str_cpy(cap.lab, m1_page_name(m1.what), sizeof cap.lab);
@@ -471,6 +476,15 @@ static void cat_think(void)
     }
     if (c == CAT_WAKE)
         return;                                                              /* (he gets up first) */
+    if (m1.dancing && !cat_night()) {                                        /* the ARP or the loop plays: he dances */
+        if (c != CAT_DANSE)
+            cat_play(CAT_DANSE);
+        return;
+    }
+    if (c == CAT_DANSE) {                                                    /* the music stopped */
+        cat_play(playing ? CAT_PLAY : CAT_IDLE);
+        return;
+    }
     if (cat_night()) {                                                       /* night: he falls asleep, music or not */
         if (!cat.behaving || c == CAT_IDLE)
             cat_play(cat_rand(4) ? CAT_ENDORT : CAT_PETRIR);                 /* (PETRIR ends asleep at night) */
@@ -519,8 +533,13 @@ static void cat_tick(void)
     const cat_frame_t *f;
     uint32_t now = fm1_ms;
     if (cat.t_next) {                                                        /* (0: the clip's first frame, now) */
-        if ((int32_t)(now - cat.t_next) < 0)
+        if (cat.clip == CAT_DANSE) {                                         /* DANSE: a step a beat, not a clock */
+            if (cat.beat == m1.beat)
+                return;
+            cat.beat = m1.beat;
+        } else if ((int32_t)(now - cat.t_next) < 0) {
             return;
+        }
         if (cat.step + 1u < cl->n) {
             cat.step++;
         } else if (cl->loop) {

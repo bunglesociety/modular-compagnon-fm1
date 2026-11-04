@@ -248,6 +248,14 @@ def fox_clips():
     cl["FOLIE"] = (fr, 0)
     fr = [(S("open"), 110)] * 6 + [(S("squeeze", "o", tilt=-0.08, ear=1), 110)] * 12 + [(S("content", tail=math.sin(i / 3)), 110) for i in range(12)]
     cl["BAILLEMENT"] = (fr, 0)
+    # DANSE (a step a beat, m1_draw.c): he hops from one side to the other, his tail swinging, his ears up
+    fr = []
+    for i in range(8):
+        k = i % 4
+        lean = (-1, 0, 1, 0)[k]
+        c = S("happy", tail=lean * 1.2, tilt=0.22 * lean, ear=1 if k % 2 else 0, cx=38 + 3 * lean, base=62 if k % 2 == 0 else 57)
+        fr.append((gc.notes(c, i // 2) if k == 1 else c, 150))
+    cl["DANSE"] = (fr, 1)
     alias = {"TAPOTE": "CHASSE", "TOILETTE": "MLEM", "TERRITOIRE": "MLEM", "ROULADE": "QUEUE"}
     return cl, alias
 
@@ -401,6 +409,13 @@ def bot_clips():
     fr += [(gc.dust(moved(B("wide", look=-1, wheel=k % 2, ant=2), 90 - 9 * k), [46 + 75 - 7.5 * k + 12]), 70) for k in range(17)]
     fr += [(C(), 80)] * 6 + [(moved(B("happy", wheel=k % 2), -60 + 6 * k), 80) for k in range(11)] + [(B("happy"), 400)]
     cl["FOLIE"] = (fr, 0)
+    # DANSE (a step a beat, m1_draw.c): an arm up, then the other, both; he bobs, his antenna sways, his lamp blinks
+    fr = []
+    for i in range(8):
+        arms = ((2, 0), (1, 1), (0, 2), (2, 2))[i % 4]
+        c = B("happy", arms=arms, bob=i % 2, ant=(-2, 0, 2, 0)[i % 4], lamp=("Y", "O", "R", "Y")[i % 4])
+        fr.append((gc.notes(c, i // 2) if i % 4 == 3 else c, 150))
+    cl["DANSE"] = (fr, 1)
     alias = {"TAPOTE": "CHASSE", "TOILETTE": "CELLO", "TERRITOIRE": "MLEM", "ROULADE": "QUEUE"}
     return cl, alias
 
@@ -527,6 +542,14 @@ def fish_clips():
     fr += [(fish_front(W(), 40, 48, "open", k=FS * 1.3), 200), (fish_front(W(), 40, 46, "content", "kiss", k=FS * 1.6), 300)]
     fr += [(gc.hearts(fish_front(W(), 40, 46, "content", "kiss", k=FS * 1.6), 1 + i // 6), 150) for i in range(18)] + [(fish_front(W(), 40, 52, "happy"), 400)]
     cl["TERRITOIRE"] = (fr, 0)
+    fr = []                                                      # DANSE (a step a beat): little rounds, a bubble each
+    for i in range(8):
+        a = i / 8 * math.tau
+        x, y = 40 + int(round(math.cos(a) * 10)), 50 + int(round(math.sin(a) * 7))
+        f = -1 if math.sin(a) > 0 else 1
+        c = fish_side(W(), x, y, f, i, "happy")
+        fr.append((bubbles(c, [(x + f * 11, y - 5), (x + f * 13, y - 11)]) if i % 2 else c, 150))
+    cl["DANSE"] = (fr, 1)
     alias = {"TAPOTE": "CHASSE", "TOILETTE": "MLEM", "CELLO": "ROULADE", "QUEUE": "ROULADE", "GRIFFES": "VIDE"}
     return cl, alias
 
