@@ -173,7 +173,7 @@ static struct {
     char lab[20], val[20], head[24];
     const char *snd;
     int16_t bar;                                  /* 0..127, -1 none */
-    uint8_t show;
+    uint8_t show, page;                           /* page: the FM-1's page, its four knobs under its name */
 } cap;
 
 /* the opening (5 s, a note or a touch skips it): BUNGLE SOCIETY comes down from the top to the middle, as on the
@@ -196,13 +196,18 @@ static int m1_caption(void)
 {
     uint32_t sig;
     cap.lab[0] = cap.val[0] = cap.head[0] = 0;
+    cap.page = 0;
     cap.bar = -1;
     cap.snd = N_VILLE_MODE[M1T->p[P_E0] % VM_N];
     cap.show = m1.touched != M1T_NONE && fm1_ms - m1.t_ms < 2500u;
     if (cap.show) {
         switch (m1.touched) {
         case M1T_PAD: str_cpy(cap.lab, cap.snd, sizeof cap.lab); break;   /* the sound picked, a moment */
-        case M1T_KNOB: str_cpy(cap.lab, M1_K_NAME[m1.what % M1_NK], sizeof cap.lab); cap.bar = m1.value; break;
+        case M1T_KNOB: str_cpy(cap.lab, m1_knob_name(m1.what), sizeof cap.lab); cap.bar = m1.value; break;
+        case M1T_PAGE:                                                       /* (the FM-1: a page, its knobs) */
+            str_cpy(cap.lab, m1_page_name(m1.what), sizeof cap.lab);
+            cap.page = 1;
+            break;
         case M1T_FADER:
             str_cpy(cap.lab, m1.what == 1u && VM_TOWN((uint32_t)M1T->p[P_E0]) ? "RISE" : M1_F_NAME[m1.what & 3u],
                     sizeof cap.lab);
@@ -234,7 +239,8 @@ static int m1_caption(void)
     if (cap.bar >= 0 && !cap.val[0])                                         /* the number, as Modular One shows it */
         fmt_int(cap.val, cap.bar);
     sig = m1_hash(m1_hash(m1_hash(m1_hash(2166136261u, cap.lab), cap.val), cap.head), cap.snd) ^
-          (uint32_t)(cap.bar + 1) ^ ((uint32_t)m1.pad << 24) ^ (cap.show ? 0x40000000u : 0u);
+          (uint32_t)(cap.bar + 1) ^ ((uint32_t)m1.pad << 24) ^ (cap.show ? 0x40000000u : 0u) ^
+          (cap.page ? 0x20000000u ^ (uint32_t)m1.what << 16 : 0u);
     if (sig == cat.cap_sig)
         return 0;
     cat.cap_sig = sig;
@@ -395,7 +401,19 @@ static void scene_rows(uint32_t gy0, uint32_t gy1)
         } else if (gy0 < CAP_GY) {                                           /* the words, at the top */
             int32_t oy = -(int32_t)sy0;
             uint32_t bh = nr * 3u;
-            if (cap.show && cap.val[0]) {                                   /* the name, the value under it, bigger */
+            if (cap.show && cap.page) {                                      /* a page: its name, its knobs under it, */
+                uint32_t k;                                                  /* two by two, as on the panel */
+                pf_draw_s(cv_px, 240u, bh, 12, 8 + oy, cap.lab, ink, pf_fit(cap.lab, 216, 4));
+                for (k = 0; k < 4u; k++) {
+                    const char *n = m1_page_knob(m1.what, k);
+                    char b[16] = {(char)('1' + k), ' ', 0};
+                    if (!n[0])
+                        continue;
+                    str_cpy(b + 2, n, sizeof b - 2);
+                    pf_draw_s(cv_px, 240u, bh, 12 + (int32_t)(k & 1u) * 114, 42 + (int32_t)(k >> 1) * 16 + oy, b, acc,
+                              pf_fit(b, 108, 2));
+                }
+            } else if (cap.show && cap.val[0]) {                                   /* the name, the value under it, bigger */
                 int32_t s1 = pf_fit(cap.lab, 216, 4), s2 = pf_fit(cap.val, 216, 6);
                 pf_draw_s(cv_px, 240u, bh, 12, 14 + oy, cap.lab, ink, s1);
                 pf_draw_s(cv_px, 240u, bh, 12, 42 + oy, cap.val, acc, s2);
@@ -546,11 +564,12 @@ static void g1_strip(uint32_t y, uint32_t h, uint16_t bg)
 
 static void m1_globe_row(uint32_t r)
 {
-    char b[12], k[3] = {'K', (char)('2' + r), 0};
+    char b[12], k[4];
     const uint8_t *rgb = M1_PAD_RGB[m1.pad];
     uint16_t acc = m1_mix(M1_RGB(rgb[0], rgb[1], rgb[2]), G1_INK, 25);
-    int hot = m1.grow == r && fm1_ms - m1.grow_ms < 3000u;
+    int hot = g1_hot(r);
     const char *v = g1_vname(r, b);
+    g1_klab(r, k);
     g1_strip(38u + r * 24u, 24u, hot ? G1_HOT : G1_BG);
     pf_draw(cv_px, 240u, 24u, 10, 7, k, swap16(hot ? acc : G1_DIM));
     pf_draw(cv_px, 240u, 24u, 42, 7, G1_NAME[r], swap16(hot ? G1_INK : m1_mix(G1_INK, G1_BG, 20)));
@@ -569,11 +588,11 @@ static void m1_globe_draw(int all)
         pf_draw(cv_px, 240u, 36u, 10, 14, "SETTINGS", swap16(G1_INK));
         cv_blit(0, 2);
         g1_strip(208u, 30u, G1_BG);
-        pf_draw(cv_px, 240u, 30u, 10, 10, "GLOBE: BACK", swap16(G1_DIM));
+        pf_draw(cv_px, 240u, 30u, 10, 10, G1_FOOT, swap16(G1_DIM));
         cv_blit(0, 208);
     }
     for (r = 0; r < G1_N; r++) {
-        uint32_t v = g1_get(r) | (m1.grow == r && fm1_ms - m1.grow_ms < 3000u ? 0x100u : 0u) | (uint32_t)m1.pad << 12;
+        uint32_t v = g1_get(r) | (g1_hot(r) ? 0x100u : 0u) | (uint32_t)m1.pad << 12;
         if (all || v != sig[r]) {
             sig[r] = v;
             m1_globe_row(r);

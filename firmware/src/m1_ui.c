@@ -31,7 +31,7 @@ static const uint8_t M1_K_PARAM[M1_NK] = {P_E3, P_E4, P_ATK, P_DEC, P_SUS, P_REL
 static const char *const M1_K_NAME[M1_NK] = {"CUTOFF", "RESO", "ATTACK", "DECAY", "SUSTAIN", "RELEASE", "DETUNE"};
 
 /* what the screen shows: the last control touched (m1_draw.c) */
-enum { M1T_NONE, M1T_KNOB, M1T_FADER, M1T_WAVE, M1T_BTN, M1T_PAD, M1T_VOL, M1T_HOLD };
+enum { M1T_NONE, M1T_KNOB, M1T_FADER, M1T_WAVE, M1T_BTN, M1T_PAD, M1T_VOL, M1T_HOLD, M1T_PAGE };
 enum { M1_B_LEFT = 2, M1_B_RIGHT = 3, M1_B_PLAY = 16, M1_B_REC = 17 };
 static struct {
     uint8_t pad;             /* the sound's pad (hardware number) */
@@ -90,6 +90,11 @@ static const char *g1_vname(uint32_t r, char *b)
     default: return G1_CAT_N[v];
     }
 }
+/* m1_draw.c: the line lit (the knob turned last, 3 s), what the left column says (its knob) */
+static int g1_hot(uint32_t r) { return m1.grow == r && fm1_ms - m1.grow_ms < 3000u; }
+static void g1_klab(uint32_t r, char *k) { k[0] = 'K'; k[1] = (char)('2' + r); k[2] = 0; }
+#define G1_FOOT "GLOBE: BACK"
+
 static void g1_put(uint32_t r, uint32_t v)
 {
     switch (r) {
@@ -134,6 +139,11 @@ static void g1_boot(void)                                                    /* 
 }
 
 #define M1T (&trk[0])
+
+static const char *m1_knob_name(uint32_t k) { return M1_K_NAME[k % M1_NK]; }
+
+static const char *m1_page_name(uint32_t pg) { (void)pg; return ""; }        /* (no pages on the SMK-37) */
+static const char *m1_page_knob(uint32_t pg, uint32_t k) { (void)pg; (void)k; return ""; }
 
 static void m1_touch(uint32_t kind, uint32_t what, int32_t v)
 {

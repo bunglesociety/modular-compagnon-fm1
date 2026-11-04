@@ -136,7 +136,11 @@
 #endif
 #include "master.c"              /* the MASTER pot (#137: read before the audio starts) */
 #if MODULAR_ONE
-#include "m1_ui.c"              /* Modular One on the SMK-37: the controls */
+#if BOARD_SMK37
+#include "m1_ui.c"              /* Modular Compagnon on the SMK-37: the controls */
+#else
+#include "m1_ui_fm1.c"          /* .. on the FM-1: its controls, Modular One's pages */
+#endif
 #include "m1_draw.c"            /* .. and the screen: the cat */
 #endif
 #include "main.c"

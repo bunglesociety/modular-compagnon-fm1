@@ -404,14 +404,20 @@ static void fm1_main(void)
         m1_input();                                   /* Modular One: its own controls and screen (m1_ui.c, m1_draw.c) */
         settings_poll();
         felucca_dbg.stage = 2;
+#if BOARD_SMK37
         smk_wheels();
+#endif
         m1_leds();
+#if BOARD_SMK37
         padled_flush();
+#endif
         m1_draw();
         felucca_dbg.stage = 9;
         while (fm1_ms - m < 15u) {
             m1_input();
+#if BOARD_SMK37
             smk_wheels();
+#endif
 #else
         ui_input();
         settings_poll();                              /* queued settings save: only while stopped */
