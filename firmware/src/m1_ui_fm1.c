@@ -5,9 +5,10 @@
  *   SELECT       day (right) / night (left), whatever the page; ALGORITHM the winter (the FM; the Montee on SOUFFLE /
  *                CREPUSC): the SMK-37's faders 1 and 2
  *   PRESETS      the 16 sounds (VILLE, eng_ville.c), in the SMK-37's pad order (a sound SAVEd: yours)
- *   HOME (ENV)   K1 ATTACK   K2 DECAY    K3 SUSTAIN    K4 RELEASE
- *   EDIT         K1 CUTOFF   K2 RESO     K3 WAVE 1     K4 WAVE 2
- *   LFO          K1 MOD (the cutoff waves: the SMK's mod wheel)  K2 SPEED  K3 DETUNE  K4 GLIDE
+ *   HOME         K1 CUTOFF   K2 RESO     K3 DETUNE     K4 ECHO      (what one plays with most)
+ *   ENV          K1 ATTACK   K2 DECAY    K3 SUSTAIN    K4 RELEASE
+ *   EDIT         K1 WAVE 1   K2 WAVE 2   K3 GLIDE      K4 VOICE (POLY / MONO: one note at a time, legato)
+ *   LFO          K1 MOD (the cutoff waves: the SMK's mod wheel)  K2 VIBRATO  K3 TREMOLO  K4 SPEED (one LFO, all three)
  *   FX           K1 ECHO TIME (free, it glides)  K2 ECHO  K3 TAPE (wow, flutter)  K4 WARMTH (saturation, the top)
  *   ARP          a tap: on / off; held: K1 its mode, K2 its speed, K3 the tempo (a DAW's MIDI clock: seq.c follows it)
  *   PLAY         the loop: play / stop.  REC: what you play goes into the loop (in time; from stop it starts it);
@@ -31,16 +32,17 @@ static const char *const M1_SND_NAME[16] = {"MODULAR", "JUNO", "SUPERSAW", "PWM"
 
 /* the knobs' jobs, every page (and the two big encoders') */
 enum { C_ATK, C_DEC, C_SUS, C_REL, C_CUT, C_RES, C_W1, C_W2, C_MOD, C_SPD, C_DTN, C_GLD, C_TIME, C_ECHO, C_TAPE,
-       C_WARM, C_DAY, C_WIN, M1_NK };
+       C_WARM, C_DAY, C_WIN, C_VIB, C_TREM, C_VOICE, M1_NK };
 static const char *const M1_K_NAME[M1_NK] = {"ATTACK", "DECAY", "SUSTAIN", "RELEASE", "CUTOFF", "RESO", "WAVE 1",
                                              "WAVE 2", "MOD", "SPEED", "DETUNE", "GLIDE", "ECHO TIME", "ECHO", "TAPE",
-                                             "WARMTH", "DAY/NIGHT", "WINTER"};
-enum { PG_HOME, PG_EDIT, PG_LFO, PG_FX, PG_N };
-static const char *const PG_NAME[PG_N] = {"HOME", "EDIT", "LFO", "FX"};
+                                             "WARMTH", "DAY/NIGHT", "WINTER", "VIBRATO", "TREMOLO", "VOICE"};
+enum { PG_HOME, PG_ENV, PG_EDIT, PG_LFO, PG_FX, PG_N };
+static const char *const PG_NAME[PG_N] = {"HOME", "ENV", "EDIT", "LFO", "FX"};
 static const uint8_t PG_KNOB[PG_N][4] = {
+    {C_CUT, C_RES, C_DTN, C_ECHO},
     {C_ATK, C_DEC, C_SUS, C_REL},
-    {C_CUT, C_RES, C_W1, C_W2},
-    {C_MOD, C_SPD, C_DTN, C_GLD},
+    {C_W1, C_W2, C_GLD, C_VOICE},
+    {C_MOD, C_VIB, C_TREM, C_SPD},
     {C_TIME, C_ECHO, C_TAPE, C_WARM},
 };
 
@@ -66,6 +68,7 @@ static struct {
     char hval[16];
     uint8_t page;            /* PG_* */
     uint8_t mod, speed;      /* LFO MOD and SPEED 0..127 (kept across the sounds, as the SMK's mod wheel) */
+    uint8_t vib, trem;       /* LFO VIBRATO, TREMOLO 0..127 (the same) */
     uint8_t tape, warm;      /* FX TAPE, WARMTH 0..127 */
     uint8_t save_down;       /* SAVE held (its press time: save_ms); 2: the long press done */
     uint32_t save_ms;
@@ -308,6 +311,8 @@ static void m1_world(void)
     t->p[P_DLY] = (int16_t)m1.fader[3];                                      /* ECHO: the send .. */
     song.g[G_DFDBK] = (int16_t)(25 + m1.fader[3] * 70 / 127);               /* .. and the repeats */
     t->p[P_LD_FLT] = (int16_t)(m1.mod * 48 / 127);                           /* MOD: the cutoff waves */
+    t->p[P_LD_PIT] = (int16_t)(m1.vib * 24 / 127);                          /* VIBRATO: up to a few tenths of a tone */
+    t->p[P_LD_AMP] = (int16_t)(m1.trem * 90 / 127);                          /* TREMOLO */
     t->p[P_LRATE] = (int16_t)m1.speed;
     t->p[P_LWAVE] = 0;                                                       /* (a sine) */
     t->p[P_REV] = 0;                                                         /* no reverb (the city's echo only) */
@@ -404,7 +409,7 @@ static void m1_knob(uint32_t c, int32_t s)
     static const uint8_t PARAM[M1_NK] = {[C_ATK] = P_ATK, [C_DEC] = P_DEC, [C_SUS] = P_SUS, [C_REL] = P_REL,
                                          [C_CUT] = P_E3, [C_RES] = P_E4, [C_DTN] = P_E5, [C_GLD] = P_GLIDE};
     uint8_t *w = c == C_DAY ? &m1.fader[0] : c == C_WIN ? &m1.fader[1] : c == C_TIME ? &m1.fader[2] :
-                 c == C_ECHO ? &m1.fader[3] : c == C_MOD ? &m1.mod : c == C_SPD ? &m1.speed : c == C_TAPE ? &m1.tape :
+                 c == C_ECHO ? &m1.fader[3] : c == C_MOD ? &m1.mod : c == C_SPD ? &m1.speed : c == C_VIB ? &m1.vib : c == C_TREM ? &m1.trem : c == C_TAPE ? &m1.tape :
                  c == C_WARM ? &m1.warm : 0;
     int32_t v;
     if (s > 1 || s < -1)
@@ -414,6 +419,11 @@ static void m1_knob(uint32_t c, int32_t s)
         *w = (uint8_t)v;
         m1_world();
         m1_touch(M1T_KNOB, c, v);
+        return;
+    }
+    if (c == C_VOICE) {                                                      /* POLY / MONO (legato: the glide joins) */
+        t->p[P_VOICE] = (int16_t)(s > 0 ? V_LEGATO : V_POLY);
+        mp_show("VOICE", t->p[P_VOICE] ? "MONO" : "POLY");
         return;
     }
     if (c == C_W1 || c == C_W2) {                                            /* the next / previous wave */
@@ -490,7 +500,8 @@ static void m1_btn(uint32_t b, int down)
         m1.active_ms = fm1_ms;
         m1.dirty = 1;
         break;
-    case B_HOME: case B_ENV: m1_page(PG_HOME); break;
+    case B_HOME: m1_page(PG_HOME); break;
+    case B_ENV: m1_page(PG_ENV); break;
     case B_EDIT: m1_page(PG_EDIT); break;
     case B_LFO: m1_page(PG_LFO); break;
     case B_FX: m1_page(PG_FX); break;
@@ -582,11 +593,10 @@ static void panel_led(uint32_t label, int on) { fm1_led_key(panel.btn[label], on
 
 static void m1_leds(void)
 {
-    static const uint8_t PB[PG_N] = {B_HOME, B_EDIT, B_LFO, B_FX};
+    static const uint8_t PB[PG_N] = {B_HOME, B_ENV, B_EDIT, B_LFO, B_FX};
     uint32_t p;
     for (p = 0; p < PG_N; p++)
         panel_led(PB[p], !m1.globe && m1.page == p);
-    panel_led(B_ENV, !m1.globe && m1.page == PG_HOME);
     panel_led(B_GLO, m1.globe);
     panel_led(B_ARP, M1T->p[P_AMODE] != 0);
     panel_led(B_OCTDN, song.octave < 0);

@@ -168,28 +168,39 @@ int main(int argc, char **argv)
     for (k = 0; k < 15u; k++) turn(EN_PRESET, -1);                          /* back to MODULAR */
     run(2600);
 
-    {   /* HOME: ATTACK DECAY SUSTAIN RELEASE; ENV is HOME too */
+    {   /* HOME: CUTOFF RESO DETUNE ECHO */
+        int16_t c = M1T->p[P_E3], d = M1T->p[P_E5];
+        turn(EN_K1, -3); turn(EN_K3, 1); turn(EN_K4, 2);
+        if (M1T->p[P_E3] != c - 6 || M1T->p[P_E5] != d + 1 || m1.fader[3] != 44 || M1T->p[P_DLY] != 44)
+            FAIL("HOME: cutoff %d detune %d echo %u", M1T->p[P_E3], M1T->p[P_E5], m1.fader[3]);
+        shot("03_knob");
+        turn(EN_K4, -2);
+    }
+    press(B_ENV); run(200);                                                 /* ENV: its own page */
+    shot("04_page_env");
+    if (m1.page != PG_ENV || !(host_leds & 1u << B_ENV) || (host_leds & 1u << B_HOME)) FAIL("ENV page / LEDs");
+    {
         int16_t a = M1T->p[P_ATK], r = M1T->p[P_REL];
         turn(EN_K1, 2); turn(EN_K4, -1);
-        if (M1T->p[P_ATK] != a + 4 || M1T->p[P_REL] != r - 1) FAIL("HOME K1 K4: %d %d", M1T->p[P_ATK], M1T->p[P_REL]);
-        shot("03_knob");
-        press(B_ENV); run(200);
-        if (m1.page != PG_HOME || !(host_leds & 1u << B_HOME) || !(host_leds & 1u << B_ENV)) FAIL("ENV: not HOME");
-        shot("04_page_home");
+        if (M1T->p[P_ATK] != a + 4 || M1T->p[P_REL] != r - 1) FAIL("ENV K1 K4: %d %d", M1T->p[P_ATK], M1T->p[P_REL]);
     }
     press(B_EDIT); run(200);
     shot("05_page_edit");
-    {   /* EDIT: CUTOFF RESO WAVE 1 WAVE 2 */
-        int16_t c = M1T->p[P_E3], w = M1T->p[P_E1];
-        turn(EN_K1, -3); turn(EN_K3, 1); run(200);
+    {   /* EDIT: WAVE 1 WAVE 2 GLIDE VOICE */
+        int16_t w = M1T->p[P_E1];
+        turn(EN_K1, 1); run(200);
         shot("06_wave");
-        if (M1T->p[P_E3] != c - 6 || M1T->p[P_E1] <= w) FAIL("EDIT: cutoff %d wave %d", M1T->p[P_E3], M1T->p[P_E1]);
+        turn(EN_K3, 5); turn(EN_K4, 1);
+        if (M1T->p[P_E1] <= w || M1T->p[P_GLIDE] != 10 || M1T->p[P_VOICE] != V_LEGATO)
+            FAIL("EDIT: wave %d glide %d voice %d", M1T->p[P_E1], M1T->p[P_GLIDE], M1T->p[P_VOICE]);
+        turn(EN_K4, -1);
+        if (M1T->p[P_VOICE] != V_POLY) FAIL("EDIT K4: not POLY again");
     }
     press(B_LFO); run(200);
     shot("07_page_lfo");
-    turn(EN_K1, 3); turn(EN_K2, 1); turn(EN_K4, 5);                         /* MOD, SPEED, GLIDE */
-    if (!M1T->p[P_LD_FLT] || M1T->p[P_LRATE] != 61 || M1T->p[P_GLIDE] != 10) FAIL("LFO: mod %d speed %d glide %d",
-        M1T->p[P_LD_FLT], M1T->p[P_LRATE], M1T->p[P_GLIDE]);
+    turn(EN_K1, 3); turn(EN_K2, 4); turn(EN_K3, 5); turn(EN_K4, 1);         /* MOD, VIBRATO, TREMOLO, SPEED */
+    if (!M1T->p[P_LD_FLT] || !M1T->p[P_LD_PIT] || !M1T->p[P_LD_AMP] || M1T->p[P_LRATE] != 61) FAIL("LFO: mod %d vib %d trem %d speed %d",
+        M1T->p[P_LD_FLT], M1T->p[P_LD_PIT], M1T->p[P_LD_AMP], M1T->p[P_LRATE]);
     press(B_FX); run(200);
     turn(EN_K3, 3); turn(EN_K4, 2); run(200);                               /* TAPE, WARMTH */
     shot("08_fx");
