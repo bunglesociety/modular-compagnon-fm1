@@ -15,7 +15,9 @@
  *                again: no more. SEQ held: K1 the loop's length (1, 2, 4 bars), K3 the tempo; held 2 s alone: erased
  *   SAVE         the sound as it is, kept for its place in PRESETS (user preset 1..16, flash); held 2 s: the factory one
  *   GLO          the settings (K1 or SELECT: the line, K2 or PRESETS: its value; GLO or HOME: back)
- *   SEL          a cuddle: the companion closes his eyes, leans into it, hearts rise (asleep at night: he sleeps on)
+ *   SEL          time with him (m1_draw.c): a few cuddles (eyes closed, hearts), then he plays (a ball, a stick, a
+ *                bubble), hides off the screen, peeks in and comes running back; now and then a present (a flower,
+ *                a stick, a pearl). Asleep at night: he sleeps on
  *   OCT- / OCT+  octaves. The MASTER pot: the volume (master.c)
  * The screen: m1_draw.c (the same room, the same companions; they dance while the ARP or the loop plays). Only part 1
  * plays; the other three are silent. */

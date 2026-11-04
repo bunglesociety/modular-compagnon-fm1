@@ -460,6 +460,8 @@ static const uint8_t CAT_NIGHT_LIFE[] = {CAT_ENDORT, CAT_PETRIR, CAT_BAILLEMENT,
 
 static int cat_night(void) { return cat.night > 80; }   /* (fader 1 in its lowest third) */
 
+static int cat_sel(uint32_t c) { return c == CAT_CALIN || c == CAT_JOUER || c == CAT_CACHE || c == CAT_CADEAU; }
+
 static void cat_think(void)
 {
     uint32_t now = fm1_ms, c = cat.clip;
@@ -467,10 +469,17 @@ static void cat_think(void)
     int touched = m1.touched != M1T_NONE && now - m1.t_ms < 1500u;
     if (playing || touched)
         cat.quiet_since = now;
-    if (m1.calin) {                                                          /* SEL (the FM-1): a cuddle, if he is awake */
+    if (m1.calin) {                                                          /* SEL (the FM-1): you, with him, if he is awake */
         m1.calin = 0;
-        if (!(c == CAT_SLEEP || c == CAT_ENDORT || c == CAT_WAKE || (c == CAT_PETRIR && cat_night()))) {
-            cat_play(CAT_CALIN);
+        if (!(c == CAT_SLEEP || c == CAT_ENDORT || c == CAT_WAKE || (c == CAT_PETRIR && cat_night())) && !cat_sel(c)) {
+            /* a few cuddles, then he wants to play, then he hides and comes running back; now and then a present */
+            static const uint8_t SEL_NEXT[8] = {CAT_CALIN, CAT_CALIN, CAT_JOUER, CAT_CALIN, CAT_CACHE, CAT_CALIN, CAT_JOUER,
+                                                CAT_CADEAU};
+            static uint8_t k;
+            uint32_t want = SEL_NEXT[k++ % 8u];
+            if (cat_rand(4) == 0)                                            /* (not quite always the same order) */
+                want = SEL_NEXT[cat_rand(8)];
+            cat_play(want);
             cat.quiet_since = now;
             return;
         }
@@ -484,7 +493,7 @@ static void cat_think(void)
     }
     if (c == CAT_WAKE)
         return;                                                              /* (he gets up first) */
-    if (m1.dancing && !cat_night() && c != CAT_CALIN) {                      /* the ARP or the loop plays: he dances */
+    if (m1.dancing && !cat_night() && !cat_sel(c)) {                      /* the ARP or the loop plays: he dances */
         if (c != CAT_DANSE)
             cat_play(CAT_DANSE);
         return;
@@ -498,7 +507,7 @@ static void cat_think(void)
             cat_play(cat_rand(4) ? CAT_ENDORT : CAT_PETRIR);                 /* (PETRIR ends asleep at night) */
         return;
     }
-    if (playing && c != CAT_CALIN) {
+    if (playing && !cat_sel(c)) {
         if (c != CAT_PLAY)
             cat_play(CAT_PLAY);                                              /* the music stops his business too */
         return;

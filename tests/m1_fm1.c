@@ -283,9 +283,20 @@ int main(int argc, char **argv)
     run(3000);
     press(B_SCL); run(400);
     shot("15a_calin");
-    if (cat.clip != CAT_CALIN || !(host_leds & 1u << B_SCL)) FAIL("SEL: no cuddle (clip %u)", cat.clip);
-    run(4500);
-    if (cat.clip == CAT_CALIN) FAIL("SEL: the cuddle never ends");
+    if (!cat_sel(cat.clip) || !(host_leds & 1u << B_SCL)) FAIL("SEL: no cuddle (clip %u)", cat.clip);
+    {   /* again and again: cuddles, play, hiding, a present; each one ends */
+        uint32_t seen = 0, n;
+        for (n = 0; n < 24u && seen != 15u; n++) {
+            uint32_t g = 0;
+            seen |= 1u << (cat.clip == CAT_CALIN ? 0 : cat.clip == CAT_JOUER ? 1 : cat.clip == CAT_CACHE ? 2 : cat.clip == CAT_CADEAU ? 3 : 4);
+            while (cat_sel(cat.clip) && g++ < 1000u) run(15);
+            if (g >= 1000u) FAIL("SEL: clip %u never ends", cat.clip);
+            if (n == 3u) shot("15b_sel");
+            press(B_SCL); run(300);
+        }
+        if ((seen & 15u) != 15u) FAIL("SEL: not all four (seen %x)", seen);
+        while (cat_sel(cat.clip)) run(15);
+    }
 
     /* GLO: K1 the line, K2 its value; the companion */
     press(B_GLO); run(400);
