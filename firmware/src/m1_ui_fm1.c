@@ -12,7 +12,8 @@
  *   FX           K1 ECHO TIME (free, it glides)  K2 ECHO  K3 TAPE (wow, flutter)  K4 WARMTH (saturation, the top)
  *   ARP          a tap: on / off; held: K1 its mode, K2 its speed, K3 the tempo (a DAW's MIDI clock: seq.c follows it)
  *   PLAY         the tape (Modular One's): the songs sent from the Carnet app, then your sketches, one after the
- *                other; again: stop. While it plays OCT+ the next one, OCT- back to the start (twice: the one before)
+ *                other; again: stop (or OCT- and OCT+ held together 1 s, as in Modular One). While it plays OCT+ the
+ *                next one, OCT- back to the start (twice: the one before)
  *   REC          held: the sketchbook keeps the last phrase you played (held again at once: one phrase further back)
  *   SEQ          held: the tape's list; K1 chooses, let go: it plays. REC in the list: erase that sketch (REC again)
  *   SAVE         the sound as it is, kept for its place in PRESETS (user preset 1..16, flash); held 2 s: the factory one
@@ -75,6 +76,9 @@ static struct {
     uint8_t list;            /* SEQ held: the tape's list on the screen */
     uint8_t rec_down;        /* REC held (1), the sketch asked (2) */
     uint32_t rec_ms, octdn_ms;
+    uint8_t oct_held, oct_both; /* OCT- (1) OCT+ (2) down; both held: 1, the tape started or stopped: 2 */
+    int8_t oct_before;          /* the octave before the first of the two (both held: no octave change) */
+    uint32_t both_ms;
     uint8_t page;            /* PG_* */
     uint8_t mod, speed;      /* LFO MOD and SPEED 0..127 (kept across the sounds, as the SMK's mod wheel) */
     uint8_t vib, trem;       /* LFO VIBRATO, TREMOLO 0..127 (the same) */
@@ -463,6 +467,19 @@ static void m1_btn(uint32_t b, int down)
         }
         if (b == B_REC)
             m1.rec_down = 0;
+        if (b == B_OCTDN || b == B_OCTUP) {                                  /* the tape: OCT- / OCT+ act when let go */
+            if (demo_on && !m1.oct_both) {
+                if (b == B_OCTUP)
+                    demo_req = 3;
+                else
+                    demo_req = m1.octdn_ms && fm1_ms - m1.octdn_ms < 1000u ? 5u : 4u;
+                m1.octdn_ms = b == B_OCTDN && demo_req == 4u ? (fm1_ms | 1u) : 0u;
+                m1.active_ms = fm1_ms;
+            }
+            m1.oct_held &= (uint8_t)~(b == B_OCTDN ? 1u : 2u);
+            if (!m1.oct_held)
+                m1.oct_both = 0;
+        }
         if (b == B_SAVE && m1.save_down) {
             if (m1.save_down == 1u)
                 m1_save();                                                   /* (a long press did its job already) */
@@ -473,15 +490,18 @@ static void m1_btn(uint32_t b, int down)
     switch (b) {
     case B_OCTDN: case B_OCTUP: {
         char o[6] = "+";
-        if (demo_on) {                                                       /* the tape: next, start, the one before */
-            if (b == B_OCTUP)
-                demo_req = 3;
-            else
-                demo_req = m1.octdn_ms && fm1_ms - m1.octdn_ms < 1000u ? 5u : 4u;
-            m1.octdn_ms = b == B_OCTDN && demo_req == 4u ? (fm1_ms | 1u) : 0u;
-            m1.active_ms = fm1_ms;
+        if (m1.oct_held) {                                                   /* the other one is down: both held */
+            m1.oct_held |= b == B_OCTDN ? 1u : 2u;
+            m1.oct_both = 1;
+            m1.both_ms = fm1_ms;
+            if (!demo_on)
+                song.octave = m1.oct_before;                                 /* (no octave change for the gesture) */
             break;
         }
+        m1.oct_held = b == B_OCTDN ? 1u : 2u;
+        m1.oct_before = song.octave;
+        if (demo_on)                                                         /* the tape: next, start, the one before */
+            break;                                                           /* (when let go: m1_btn up) */
         song.octave = (int8_t)clamp(song.octave + (b == B_OCTUP ? 1 : -1), -3, 3);
         fmt_int(o + (song.octave > 0), song.octave);
         mp_show("OCTAVE", o);
@@ -606,6 +626,16 @@ static void m1_input(void)
             m1_btn(panel_btn_of(k), 1);
         if ((released >> k) & 1u)
             m1_btn(panel_btn_of(k), 0);
+    }
+    if (m1.oct_both == 1u && m1.oct_held == 3u && fm1_ms - m1.both_ms >= 1000u) {   /* OCT- OCT+ held 1 s: the tape */
+        m1.oct_both = 2;
+        if (pl_count || demo_on)
+            demo_req = demo_on ? 2u : 1u;
+        else
+            m1_say("TAPE", "EMPTY");
+        m1.touched = M1T_NONE;
+        m1.active_ms = fm1_ms;
+        m1.dirty = 1;
     }
     if (m1.rec_down == 1u && fm1_ms - m1.rec_ms >= 600u) {                   /* REC held: keep the last phrase */
         m1.rec_down = 2;

@@ -364,6 +364,15 @@ int main(int argc, char **argv)
     if (song.octave) FAIL("OCT+ while it plays changed the octave");
     press(B_OCTDN); run(150); press(B_OCTDN); run(300);
     if (pl_idx != 1u) FAIL("OCT- twice: %u", pl_idx);
+    {   /* OCT- and OCT+ held together 1 s (Modular One's gesture): the tape stops, again: it plays; no octave change */
+        int8_t oc = song.octave;
+        host_pressed = 1u << B_OCTDN; run(100); host_pressed = 1u << B_OCTUP; run(1200);
+        host_released = 1u << B_OCTDN | 1u << B_OCTUP; run(300);
+        if (demo_on || song.octave != oc) FAIL("OCT- OCT+ held: playing %u octave %d", demo_on, song.octave);
+        host_pressed = 1u << B_OCTUP; run(100); host_pressed = 1u << B_OCTDN; run(1200);
+        host_released = 1u << B_OCTDN | 1u << B_OCTUP; run(300);
+        if (!demo_on || song.octave != oc) FAIL("OCT+ OCT- held again: playing %u octave %d", demo_on, song.octave);
+    }
     press(B_PLAY); run(300);
     host_pressed = 1u << B_SEQ; run(200);
     turn(EN_K1, -3); run(100);
