@@ -15,7 +15,8 @@
  *                again: no more. SEQ held: K1 the loop's length (1, 2, 4 bars), K3 the tempo; held 2 s alone: erased
  *   SAVE         the sound as it is, kept for its place in PRESETS (user preset 1..16, flash); held 2 s: the factory one
  *   GLO          the settings (K1 or SELECT: the line, K2 or PRESETS: its value; GLO or HOME: back)
- *   OCT- / OCT+  octaves. The MASTER pot: the volume (master.c). SCL: nothing
+ *   SEL          a cuddle: the companion closes his eyes, leans into it, hearts rise (asleep at night: he sleeps on)
+ *   OCT- / OCT+  octaves. The MASTER pot: the volume (master.c)
  * The screen: m1_draw.c (the same room, the same companions; they dance while the ARP or the loop plays). Only part 1
  * plays; the other three are silent. */
 
@@ -74,6 +75,8 @@ static struct {
     uint32_t save_ms;
     uint32_t beat;           /* the ARP's or the loop's steps (the companion dances on them) */
     uint8_t dancing;
+    uint8_t calin;           /* SEL: a cuddle asked (m1_draw.c cat_think plays it) */
+    uint32_t calin_ms;       /* (its LED lit a moment) */
 } m1 = {.fader = {127, 0, 64, 40}, .grow = 0, .hold = 0xFF, .speed = 60};
 
 /* GLO, the settings: a line each, chosen with K1, changed with K2. Kept with the settings, in bytes no engine uses:
@@ -495,6 +498,12 @@ static void m1_btn(uint32_t b, int down)
         mp_show("REC", song.rec ? "ON" : "OFF");
         break;
     case B_SAVE: m1.save_down = 1; m1.save_ms = fm1_ms; break;
+    case B_SCL:                                                              /* SEL (printed so; SCL in panel.c): a cuddle */
+        m1.calin = 1;
+        m1.calin_ms = m1.active_ms = fm1_ms;
+        if (127 - m1.fader[0] > 80)
+            mp_show("SHHH", "ASLEEP");                                       /* (at night he sleeps on) */
+        break;
     case B_GLO:
         m1.globe ^= 1u;
         m1.active_ms = fm1_ms;
@@ -605,5 +614,5 @@ static void m1_leds(void)
     panel_led(B_REC, song.rec != 0);
     panel_led(B_SEQ, m1.hold == B_SEQ);
     panel_led(B_SAVE, m1_saved(m1.pad));
-    panel_led(B_SCL, 0);
+    panel_led(B_SCL, m1.calin_ms && fm1_ms - m1.calin_ms < 2500u);
 }

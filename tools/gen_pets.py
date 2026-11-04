@@ -256,6 +256,10 @@ def fox_clips():
         c = S("happy", tail=lean * 1.2, tilt=0.22 * lean, ear=1 if k % 2 else 0, cx=38 + 3 * lean, base=62 if k % 2 == 0 else 57)
         fr.append((gc.notes(c, i // 2) if k == 1 else c, 150))
     cl["DANSE"] = (fr, 1)
+    # CALIN (SEL): ears back, eyes closed, he leans into the hand, the brush sweeps, hearts rise
+    fr = [(S("happy"), 200)]
+    fr += [(gc.hearts(S("content", tail=math.sin(i / 3), tilt=(0, 0.12, 0.2, 0.12)[(i // 3) % 4], ear=1), 1 + min(i // 5, 3)), 130) for i in range(22)]
+    cl["CALIN"] = (fr + [(S("happy"), 600)], 0)
     alias = {"TAPOTE": "CHASSE", "TOILETTE": "MLEM", "TERRITOIRE": "MLEM", "ROULADE": "QUEUE"}
     return cl, alias
 
@@ -416,7 +420,7 @@ def bot_clips():
         c = B("happy", arms=arms, bob=i % 2, ant=(-2, 0, 2, 0)[i % 4], lamp=("Y", "O", "R", "Y")[i % 4])
         fr.append((gc.notes(c, i // 2) if i % 4 == 3 else c, 150))
     cl["DANSE"] = (fr, 1)
-    alias = {"TAPOTE": "CHASSE", "TOILETTE": "CELLO", "TERRITOIRE": "MLEM", "ROULADE": "QUEUE"}
+    alias = {"TAPOTE": "CHASSE", "TOILETTE": "CELLO", "TERRITOIRE": "MLEM", "ROULADE": "QUEUE", "CALIN": "MLEM"}
     return cl, alias
 
 
@@ -550,7 +554,7 @@ def fish_clips():
         c = fish_side(W(), x, y, f, i, "happy")
         fr.append((bubbles(c, [(x + f * 11, y - 5), (x + f * 13, y - 11)]) if i % 2 else c, 150))
     cl["DANSE"] = (fr, 1)
-    alias = {"TAPOTE": "CHASSE", "TOILETTE": "MLEM", "CELLO": "ROULADE", "QUEUE": "ROULADE", "GRIFFES": "VIDE"}
+    alias = {"TAPOTE": "CHASSE", "TOILETTE": "MLEM", "CELLO": "ROULADE", "QUEUE": "ROULADE", "GRIFFES": "VIDE", "CALIN": "TERRITOIRE"}
     return cl, alias
 
 

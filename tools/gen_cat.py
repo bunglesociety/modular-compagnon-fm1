@@ -400,6 +400,14 @@ for i in range(8):
     fr.append((notes(c, i // 2) if k == 1 else c, 150))
 clip("DANSE", fr, 1)
 
+# CALIN (the FM-1's SEL: a cuddle): his eyes close, he leans into the hand, purrs (his tail curls), hearts rise
+fr = [(sit("happy"), 200)]
+for i in range(22):
+    lean = (0, 0.12, 0.2, 0.12)[(i // 3) % 4]
+    fr.append((hearts(sit("content", tail=math.sin(i / 3) * 0.6, tilt=lean, ear=1 if i % 6 < 3 else 0), 1 + min(i // 5, 3)), 130))
+fr += [(sit("happy", mouth="w"), 600)]
+clip("CALIN", fr)
+
 
 # ------------------------------------------------------------------ encode
 def grid(c):

@@ -51,6 +51,7 @@ static struct {
     char hval[16];
     uint32_t beat;           /* the ARP's steps (the companion dances on them) */
     uint8_t dancing;
+    uint8_t calin;           /* (the FM-1's SEL: a cuddle asked; none here) */
 } m1 = {.fader = {0xFF, 0xFF, 0xFF, 0xFF}, .grow = 0xFF, .hold = 0xFF};
 
 /* GLOBE, the settings: K2 .. K7 one each. Kept with the settings, in bytes no engine uses: favorites.factory[13]

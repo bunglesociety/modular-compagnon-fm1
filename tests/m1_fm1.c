@@ -279,6 +279,14 @@ int main(int argc, char **argv)
         if (m1_saved(0) || M1T->p[P_ATK] == atk) FAIL("SAVE held: not the factory sound");
     }
 
+    /* SEL: a cuddle (not while asleep) */
+    run(3000);
+    press(B_SCL); run(400);
+    shot("15a_calin");
+    if (cat.clip != CAT_CALIN || !(host_leds & 1u << B_SCL)) FAIL("SEL: no cuddle (clip %u)", cat.clip);
+    run(4500);
+    if (cat.clip == CAT_CALIN) FAIL("SEL: the cuddle never ends");
+
     /* GLO: K1 the line, K2 its value; the companion */
     press(B_GLO); run(400);
     shot("15_glo");
@@ -304,6 +312,8 @@ int main(int argc, char **argv)
     run(30000);
     shot("18_night");
     if (cat.clip != CAT_SLEEP) FAIL("not asleep at night (clip %u)", cat.clip);
+    press(B_SCL); run(600);
+    if (cat.clip != CAT_SLEEP) FAIL("SEL at night woke him (clip %u)", cat.clip);
     for (k = 0; k < 40u; k++) turn(EN_SELECT, 1);
     run(3000);
     if (cat.clip == CAT_SLEEP || cat.clip == CAT_ENDORT) FAIL("still asleep in the day");

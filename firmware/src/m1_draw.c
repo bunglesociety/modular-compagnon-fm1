@@ -467,6 +467,14 @@ static void cat_think(void)
     int touched = m1.touched != M1T_NONE && now - m1.t_ms < 1500u;
     if (playing || touched)
         cat.quiet_since = now;
+    if (m1.calin) {                                                          /* SEL (the FM-1): a cuddle, if he is awake */
+        m1.calin = 0;
+        if (!(c == CAT_SLEEP || c == CAT_ENDORT || c == CAT_WAKE || (c == CAT_PETRIR && cat_night()))) {
+            cat_play(CAT_CALIN);
+            cat.quiet_since = now;
+            return;
+        }
+    }
     if (c == CAT_SLEEP || c == CAT_ENDORT || (c == CAT_PETRIR && cat_night())) {   /* asleep: only the day wakes him */
         if (cat.night < 48) {
             cat_play(CAT_WAKE);
@@ -476,7 +484,7 @@ static void cat_think(void)
     }
     if (c == CAT_WAKE)
         return;                                                              /* (he gets up first) */
-    if (m1.dancing && !cat_night()) {                                        /* the ARP or the loop plays: he dances */
+    if (m1.dancing && !cat_night() && c != CAT_CALIN) {                      /* the ARP or the loop plays: he dances */
         if (c != CAT_DANSE)
             cat_play(CAT_DANSE);
         return;
@@ -490,7 +498,7 @@ static void cat_think(void)
             cat_play(cat_rand(4) ? CAT_ENDORT : CAT_PETRIR);                 /* (PETRIR ends asleep at night) */
         return;
     }
-    if (playing) {
+    if (playing && c != CAT_CALIN) {
         if (c != CAT_PLAY)
             cat_play(CAT_PLAY);                                              /* the music stops his business too */
         return;
