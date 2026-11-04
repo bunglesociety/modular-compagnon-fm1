@@ -460,6 +460,14 @@ fr += [(flower(sit("happy", look=1), 62, 74), 500), (hearts(flower(sit("happy", 
        (hearts(flower(sit("happy", "w", tail=-0.6), 62, 74), 3), 600), (flower(sit("open", look=1), 62, 74), 500)]
 clip("CADEAU", fr)
 
+# PASSE (the tape plays, its reels fill the screen): now and then he walks in, stops under the reels, looks up at them
+# turning, wonders, and walks on out (poses he has already: no new picture)
+fr = walk(-22, 38, 1, step=5, ms=110) + [(sit("open"), 300)]
+fr += [(sit("open", look=-1, tilt=-0.12, ear=1), 120), (sit("open", look=-1, tilt=-0.12), 1600),
+       (quest(sit("open", look=-1, tilt=-0.12)), 900), (sit("open", look=1, tilt=0.12), 1400), (sit("happy"), 600)]
+fr += walk(38, 102, 1, step=5, ms=110)
+clip("PASSE", fr)
+
 
 # ------------------------------------------------------------------ encode
 def grid(c):

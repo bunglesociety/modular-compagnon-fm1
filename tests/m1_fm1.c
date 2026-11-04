@@ -308,7 +308,7 @@ int main(int argc, char **argv)
     if (m1b.nsk != 1u || pl_item[0].n != 10u) FAIL("REC held again: %u sketches, %u notes (the two phrases: 10)", m1b.nsk, pl_item[0].n);
     press(B_PLAY); run(1000);
     shot("13_tape");
-    if (!demo_on || m1.beat < 2u || cat.clip != CAT_DANSE) FAIL("PLAY: on %u beats %u clip %u", demo_on, m1.beat, cat.clip);
+    if (!demo_on || !cat.away) FAIL("PLAY: on %u, the companion away %u", demo_on, cat.away);   /* (the deck fills the screen) */
     {
         uint32_t g = 0;
         while (demo_on && !pl_wait && g++ < 2000u) run(15);                 /* to its end, then the gap */
@@ -349,6 +349,16 @@ int main(int argc, char **argv)
     if (!demo_on || pl_idx != 1u || m1.list) FAIL("the list, let go: on %u playing %u", demo_on, pl_idx);
     run(1500);
     shot("14b_tape_song");
+    cat.next_pass = fm1_ms; run(2500);                                      /* he passes in front of the reels */
+    shot("14c_pass");
+    if (cat.away || cat.clip != CAT_PASSE) FAIL("the tape: no pass (away %u clip %u)", cat.away, cat.clip);
+    {
+        uint32_t g = 0;
+        while (cat.clip == CAT_PASSE && g++ < 2000u) run(15);
+        run(100);
+        if (!cat.away) FAIL("after his pass: not away");
+    }
+    pl_target = 1; demo_req = 6; run(300);                                  /* (NOCTURNE again, for OCT+ / OCT-) */
     press(B_OCTUP); run(300);
     if (pl_idx != 2u) FAIL("OCT+ while it plays: %u", pl_idx);
     if (song.octave) FAIL("OCT+ while it plays changed the octave");

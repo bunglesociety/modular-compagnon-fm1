@@ -297,6 +297,12 @@ def fox_clips():
     fr += [(stick(S("happy", look=1), 64, 75), 500), (gc.hearts(stick(S("happy", tail=1), 64, 75), 2), 600),
            (gc.hearts(stick(S("happy", tail=-1), 64, 75), 3), 600), (stick(S("open", look=1), 64, 75), 500)]
     cl["CADEAU"] = (fr, 0)
+    # PASSE (the tape plays): he trots in, stops, looks up at the reels, wonders, trots on out (poses he has already)
+    fr = [(side(-25 + 5 * k, phase=k % 2), 110) for k in range(13)] + [(S("open"), 300)]
+    fr += [(S("open", look=-1, tilt=-0.12, ear=1), 120), (S("open", look=-1, tilt=-0.12), 1600),
+           (gc.quest(S("open", look=-1, tilt=-0.12)), 900), (S("open", look=1, tilt=0.12), 1400), (S("happy"), 600)]
+    fr += [(side(37.5 + 5 * k, phase=k % 2), 110) for k in range(13)]
+    cl["PASSE"] = (fr, 0)
     alias = {"TAPOTE": "CHASSE", "TOILETTE": "MLEM", "TERRITOIRE": "MLEM", "ROULADE": "QUEUE"}
     return cl, alias
 
@@ -479,6 +485,12 @@ def bot_clips():
                         gc.flower(B(e, hand=(52, 33), lamp="Y"), int(T(53, 31)[0]), int(T(53, 31)[1]), "P", "Y")
     fr += [(hf("happy"), 600), (hf("heart", 2), 600), (hf("heart", 3), 600), (hf("happy"), 400)]
     cl["CADEAU"] = (fr, 0)
+    # PASSE (the tape plays): he rolls in, stops, looks up at the reels, wonders, rolls on out
+    fr = [(moved(B("open", look=1, wheel=k % 2, ant=-1), -66 + 6 * k), 110) for k in range(11)] + [(B("open"), 300)]
+    fr += [(B("wide", look=-1, ant=-2), 150), (B("open", look=-1, ant=-1), 1600), (gc.quest(B("open", look=-1, ant=-1)), 900),
+           (B("wide", look=1, ant=2), 150), (B("open", look=1, ant=1), 1400), (B("happy", lamp="Y"), 600)]
+    fr += [(moved(B("open", look=1, wheel=k % 2, ant=-1), 6 * k), 110) for k in range(12)]
+    cl["PASSE"] = (fr, 0)
     alias = {"TAPOTE": "CHASSE", "TOILETTE": "CELLO", "TERRITOIRE": "MLEM", "ROULADE": "QUEUE", "CALIN": "MLEM"}
     return cl, alias
 
@@ -630,6 +642,11 @@ def fish_clips():
     fr += [(pearl(fish_front(W(), 42, 52, "happy"), 60, 74), 500), (gc.hearts(pearl(fish_front(W(), 42, 52, "happy"), 60, 74), 2), 600),
            (gc.hearts(pearl(fish_front(W(), 42, 52, "happy", fin=1), 60, 74), 3), 600)]
     cl["CADEAU"] = (fr, 0)
+    fr = [(fish_side(W(), -14 + k * 6, 50, 1, k), 110) for k in range(10)]                        # PASSE (the tape plays):
+    fr += [(fish_front(W(), 46, 50, "happy"), 300), (fish_front(W(), 40, 52, "open"), 1600),        # he swims in, stops,
+           (gc.quest(fish_front(W(), 26, 52, "open")), 900), (fish_side(W(), 54, 52, 1, 0), 1400)]  # looks at the reels,
+    fr += [(fish_side(W(), 54 + k * 6, 52, 1, k), 110) for k in range(7)]                          # swims on out
+    cl["PASSE"] = (fr, 0)
     alias = {"TAPOTE": "CHASSE", "TOILETTE": "MLEM", "CELLO": "ROULADE", "QUEUE": "ROULADE", "GRIFFES": "VIDE", "CALIN": "TERRITOIRE"}
     return cl, alias
 
