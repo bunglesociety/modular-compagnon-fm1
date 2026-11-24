@@ -1,22 +1,29 @@
-# Modular Compagnon
+# Modular Compagnon FM-1
 
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
 
 ![Modular Compagnon](web/compagnon/img/toilette.gif) ![Le renard](web/compagnon/img/renard.gif) ![Le robot](web/compagnon/img/robot.gif) ![Le poisson](web/compagnon/img/poisson.gif)
 
-**FR** · Un firmware libre pour le **M-VAVE SMK-37 Elite**, par [Bungle Society](https://www.youtube.com/@bunglesociety).
-Seize sons de Modular Town, un arpégiateur qui suit ton DAW, et un petit compagnon qui vit dans l'écran : un chat noir,
-un renard, un petit robot de Modular Town ou un poisson rouge. Pas de banques, pas de sous-menus : une commande, un rôle.
+**FR** · Modular Compagnon sur le synthé **M-VAVE FM-1**, par Alexis Arakis ([Bungle Society](https://www.youtube.com/@bunglesociety)).
+Seize sons de Modular Town, un arpégiateur qui suit ton DAW, un écho qui glisse, un magnéto qui garde tes croquis, et un
+petit compagnon qui vit dans l'écran : un chat noir, un renard, un petit robot ou un poisson rouge. Les quatre potards font
+ce que dit la page ; un bouton choisit la page.
 
-**EN** · A free firmware for the **M-VAVE SMK-37 Elite**, by [Bungle Society](https://www.youtube.com/@bunglesociety).
-Sixteen Modular Town sounds, an arpeggiator that follows your DAW, and a little companion who lives in the screen: a
-black cat, a fox, a little Modular Town robot or a goldfish. No banks, no submenus: one control, one job.
+**EN** · Modular Compagnon on the **M-VAVE FM-1** synth, by Alexis Arakis ([Bungle Society](https://www.youtube.com/@bunglesociety)).
+Sixteen Modular Town sounds, an arpeggiator that follows your DAW, a gliding echo, a tape that keeps your sketches, and a
+little companion living in the screen: a black cat, a fox, a little robot or a goldfish. The four knobs do what the page
+says; a button picks the page.
 
-- **Installer · Install:** [bunglesociety.github.io/modular-compagnon/install](https://bunglesociety.github.io/modular-compagnon/install/)
+- **Installer · Install:** [bunglesociety.github.io/modular-compagnon/fm1](https://bunglesociety.github.io/modular-compagnon/fm1/)
   (Chrome or Edge, a USB cable, nothing else)
-- **Page:** [bunglesociety.github.io/modular-compagnon](https://bunglesociety.github.io/modular-compagnon/)
-- **Firmware:** `modular-compagnon-VERSION.fwsc` in the [Releases](https://github.com/bunglesociety/modular-compagnon/releases)
-- Its big brother on the M-VAVE FM-1: [Modular One](https://bunglesociety.github.io/modular-one/)
+- **Firmware:** `modular-compagnon-fm1-VERSION.fwsc` in the [Releases](https://github.com/bunglesociety/modular-compagnon-fm1/releases);
+  identity `FM-1_893` for every release, the version in its INFO string ("FELUCCA MC 0.9.1 BETA").
+- **Build:** `BOARD=fm1c ./build.sh --release 0.9.1` (see BUILDING.md; the JieLi toolchain and three AC79 SDK files).
+- The same firmware for the M-VAVE SMK-37 Elite: [modular-compagnon](https://github.com/bunglesociety/modular-compagnon).
+  Its brothers on the FM-1: [Modular One](https://bunglesociety.github.io/modular-one/), [Modular Koi](https://bunglesociety.github.io/modular-koi/).
+
+Based on [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita (Hügelton Instruments). GPL-3.0. Not made or
+supported by M-VAVE or Hügelton Instruments. Beta: install at your own risk.
 
 ## Les commandes · The controls
 

@@ -1,0 +1,9 @@
+{
+  "what": "Modular Compagnon on the FM-1: sixteen sounds from the Modular Town plugin, an arpeggiator that follows your DAW, a gliding echo, a tape that keeps your sketches, and a little companion living in the screen: a black cat, a fox, a robot or a goldfish. One control, one job.",
+  "author": "Alexis Arakis (Bungle Society)",
+  "kinds": "synth",
+  "image": "fmhub.png",
+  "color": "#dccaa4",
+  "play": "https://bunglesociety.github.io/modular-compagnon/fm1/",
+  "sounds": "CC0: Versilian Studios (VCSL, VSCO-2 CE), via Felucca's SAMPLE sets"
+}
