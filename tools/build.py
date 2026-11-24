@@ -426,6 +426,8 @@ def main():
             raise SystemExit(f"--release {a.release}: use X.Y, X.Y.Z, X.Y.Z.W or X.Y-suffix, one digit each")
         PRODUCT = BOARD_PREFIX[BOARD] + m[1] + m[2]
         VERSION = "v" + a.release.lower()      # e.g. v1.0, v1.1-rc1
+        if BOARD == "fm1c":                # INFO for the install pages (fm1probe.js): "FELUCCA MC 0.9 BETA"
+            VERSION = "MC " + a.release.upper() + ("" if "BETA" in a.release.upper() else " BETA")
         name = f"{stem}-{a.release}.fwsc"
     if not (FW / "engines" / "src" / "felucca_engine.h").exists():
         raise SystemExit("firmware/engines is empty: the Felucca-Engines submodule "
