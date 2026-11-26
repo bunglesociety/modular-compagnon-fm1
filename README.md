@@ -17,8 +17,8 @@ says; a button picks the page.
 - **Installer · Install:** [bunglesociety.github.io/modular-compagnon/fm1](https://bunglesociety.github.io/modular-compagnon/fm1/)
   (Chrome or Edge, a USB cable, nothing else)
 - **Firmware:** `modular-compagnon-fm1-VERSION.fwsc` in the [Releases](https://github.com/bunglesociety/modular-compagnon-fm1/releases);
-  identity `FM-1_893` for every release, the version in its INFO string ("FELUCCA MC 0.9.2 BETA").
-- **Build:** `BOARD=fm1c ./build.sh --release 0.9.2` (see BUILDING.md; the JieLi toolchain and three AC79 SDK files).
+  identity `FM-1_893` for every release, the version in its INFO string ("FELUCCA MC 0.9.3 BETA").
+- **Build:** `BOARD=fm1c ./build.sh --release 0.9.3` (see BUILDING.md; the JieLi toolchain and three AC79 SDK files).
 - The same firmware for the M-VAVE SMK-37 Elite: [modular-compagnon](https://github.com/bunglesociety/modular-compagnon).
   Its brothers on the FM-1: [Modular One](https://bunglesociety.github.io/modular-one/), [Modular Koi](https://bunglesociety.github.io/modular-koi/).
 
